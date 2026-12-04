@@ -5,7 +5,7 @@ import { isPriceFilterEnabled } from './features'
 import { hasExclusions, readNegations } from './negation'
 import { RANKING } from './ranking'
 import {
-  COLOR_BY_ID, DOC_TYPE_BY_ID, FORMAT_BY_ID, LANGUAGE_BY_ID, MOOD_BY_ID, JOINT_CARD_TEXT, JOINT_WORDS, OCCASION_BY_ID, QUERY_AUDIENCES, STYLE_BY_ID,
+  COLOR_BY_ID, DOC_TYPE_BY_ID, FORMAT_BY_ID, LANGUAGE_BY_ID, MOOD_BY_ID, JOINT_CARD_TEXT, JOINT_WORDS, asksJointCard, OCCASION_BY_ID, QUERY_AUDIENCES, STYLE_BY_ID,
 } from './taxonomy'
 import { ordinal, queryText } from './text'
 import type { SearchExclusions } from './types'
@@ -153,8 +153,7 @@ function askedParts(intent: Intent, typed: string, vocab: Vocabulary, p: Params,
   for (const style of list(intent.styles)) add(`${labelFor(vocab, 'style', style)} (style)`, `styles @> array[${p.add(style)}]::text[]`)
   for (const mood of list(intent.moods)) add(`${MOOD_BY_ID.get(mood)?.label ?? mood} (mood)`, `moods @> array[${p.add(mood)}]::text[]`)
   // Search's word rule: "twins / joint" asks a card for two or more people.
-  const queryWords = new Set(query.split(' '))
-  const asksJoint = JOINT_WORDS.some((w) => queryWords.has(w))
+  const asksJoint = asksJointCard(query)
   // Built only where used: an unused parameter fails the query.
   const jointSql = () => `(search_vector @@ ${tsAny(p, JOINT_WORDS)} or card_text ~* ${p.add(JOINT_CARD_TEXT)})`
   if (asksJoint) add('For two or more people (joint)', jointSql())

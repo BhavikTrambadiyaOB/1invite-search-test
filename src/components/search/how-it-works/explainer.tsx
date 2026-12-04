@@ -996,7 +996,10 @@ export function Explainer() {
                 finds kids birthday save-the-dates, not wedding ones. “reminder” also means a save-the-date.
               </li>
               <li>
-                “joint”, “twins”, “triple” ask for a card for two or more people.
+                “joint”, “twins”, “triple”, “couple”, “2 people” ask for a card for two or more people. “lover” is an
+                adult like “boyfriend”. “islamic”, “muslim” ask for Islamic designs, not the general faith theme
+                (Christian baptism cards). Spanish words: “boliche” = bowling, “abejita” = bee, “vino”, “bordo” =
+                burgundy, “plateado” = silver, “verde olivo” = olive green.
                 Shade words (“fuchsia”, “sky blue”, “mauve”) are kept to match the shade, and common misspellings
                 (“fucsia”, “rosegold”) are known.
               </li>
@@ -1557,8 +1560,10 @@ export function Explainer() {
               <p>
                 Language, format, gender, broad styles (elegant, modern…), a printed age or style the search said it
                 does not want (“no year”, “not so simple”), a joint card it does not want (“not twins”) and other words
-                in the query. Then
-                Zodiac cards go after the rest unless the query asks for them.
+                in the query. Then niche designs go after the rest unless the query asks for them: Zodiac cards,
+                holiday designs (a Christmas, Halloween, Easter or Valentine’s birthday) and a Save the Date or
+                Announcement nobody asked for. “birthday decorations” no longer opens with Christmas decorating cards,
+                and “elegant birthday invitation” no longer opens with a save-the-date.
               </p>
             </div>
           </div>

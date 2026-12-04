@@ -22,6 +22,7 @@ import {
   JOINT_CARD_TEXT,
   JOINT_WORDS,
   NICHE_DESIGNS,
+  asksJointCard,
   OCCASION_AGES,
   QUERY_AUDIENCES,
   RESERVED_OCCASION_WORDS,
@@ -384,8 +385,7 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     )
   }
   // "joint kids party": cards for two or more people, by their words ("triple", "twins") or names joined by "&".
-  const queryWordSet = new Set(normalizeQuery(query).split(' '))
-  const asksJoint = JOINT_WORDS.some((w) => queryWordSet.has(w))
+  const asksJoint = asksJointCard(normalizeQuery(query))
   if (asksJoint) detail(`(search_vector @@ ${tsAny(p, JOINT_WORDS)} or card_text ~* ${p.add(JOINT_CARD_TEXT)})`, true)
   // What the query does not want (negation.ts). Facts the data knows for sure hide cards: a photo, PRO or free, a
   // printed RSVP line (read from every text layer, contact lines too) and theme, element and color tags. A joint
@@ -636,17 +636,28 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
   // "save the date quinceanera, sweet, fiesta": the card type the query names (not Invitation, which nearly every card
   // is) says what the card is, so it ranks before themes and the printed age, which the editor can change.
   const kindMatch = intent.docType && intent.docType !== 'invitation' ? `coalesce(doc_type = ${p.add(intent.docType)}, false)::int` : '0'
-  // Zodiac cards fit any birthday by meaning and are new; unless the query or a sidebar pick asks for them, they
-  // come after the other cards that match equally well.
+  // Zodiac and holiday designs (a Christmas or Halloween birthday) fit a birthday by meaning; unless the query or a
+  // sidebar pick asks for them, they come after the other cards that match equally well.
   const paddedQuery = ` ${normalizeQuery(query)} `
   const picked = [...(filters.themes ?? []), ...(filters.assets ?? [])]
   const unaskedNiche = NICHE_DESIGNS.filter(
     (n) => !n.words.some((w) => paddedQuery.includes(` ${w} `)) && !n.tags.some((t) => picked.includes(t)) &&
-      !intent.themes.some((t) => n.tags.includes(t)) && !intent.assets.some((a) => n.tags.includes(a)),
+      !intent.themes.some((t) => n.tags.includes(t)) && !intent.assets.some((a) => n.tags.includes(a)) &&
+      ![intent.occasion, ...intent.alsoOccasions].some((o) => !!o && (n.occasions ?? []).includes(o)) &&
+      !(filters.occasions ?? []).some((o) => (n.occasions ?? []).includes(o)),
   )
-  const niche = unaskedNiche.length
-    ? `(${unaskedNiche.map((n) => `(themes && ${p.add(n.tags)}::text[] or assets && ${p.add(n.tags)}::text[] or name ~* ${p.add(n.namePattern)})`).join(' or ')})::int`
+  const nicheDesign = unaskedNiche.length
+    ? `(${unaskedNiche.map((n) => {
+        const occasions = n.occasions?.length ? ` or extra_occasions && ${p.add(n.occasions)}::text[] or occasion = any(${p.add(n.occasions)}::text[])` : ''
+        return `(themes && ${p.add(n.tags)}::text[] or assets && ${p.add(n.tags)}::text[] or name ~* ${p.add(n.namePattern)}${occasions})`
+      }).join(' or ')})::int`
     : '0'
+  // "elegant birthday invitation", "classic birthday": a Save the Date or Announcement nobody asked for comes after the
+  // invitations that match equally well (the card type rung puts it first when it is asked).
+  const unaskedKind = !intent.docType || intent.docType === 'invitation'
+    ? `coalesce(doc_type in ('save_the_date', 'announcement'), false)::int`
+    : '0'
+  const niche = `(${nicheDesign} + ${unaskedKind})`
   const { weights } = RANKING
 
   const pageSize = RANKING.pageSize

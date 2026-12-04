@@ -1,6 +1,6 @@
 import { db } from '../db'
 import { isAiEnabled } from './ai-config'
-import { isConfidentParse, normalizeQuery, parseQuery } from './parse-query'
+import { FILLER_WORDS, isConfidentParse, normalizeQuery, parseQuery } from './parse-query'
 import { ADULT_PERSON_WORDS, ASSET_BY_ID, DESIGN_GENDER_WORDS, GENDER_BY_ID, THEME_BY_ID } from './taxonomy'
 import { hasNonLatinLetters } from './text'
 import type { SearchIntent } from './types'
@@ -95,7 +95,8 @@ function withRuleReading(rules: SearchIntent, ai: SearchIntent): SearchIntent {
     // "papa ke janmdin": the person word that made it an adult birthday is understood too.
     ...(rules.audience === 'adults' ? ADULT_PERSON_WORDS : []),
   ])
-  const keywords = (ai.keywords ?? []).filter((k) => !genderWords.has(k.toLowerCase()) || DESIGN_GENDER_WORDS.has(k.toLowerCase()))
+  const keywords = (ai.keywords ?? []).filter((k) =>
+    (!genderWords.has(k.toLowerCase()) || DESIGN_GENDER_WORDS.has(k.toLowerCase())) && !FILLER_WORDS.includes(k.toLowerCase()))
   return { ...ai, gender, keywords, hasPhoto: ai.hasPhoto ?? rules.hasPhoto, alsoOccasions: [...(ai.alsoOccasions ?? []), ...also] }
 }
 

@@ -325,7 +325,7 @@ export const QUERY_AUDIENCES: (SimpleDef & { ages: [number, number] })[] = [
 export const ADULT_PERSON_WORDS = [
   'men', 'mens', 'man', 'women', 'womens', 'woman', 'lady', 'ladies', 'gentleman', 'gentlemen', 'gents', 'guy', 'guys',
   'male', 'males', 'female', 'females', 'husband', 'hubby', 'wife', 'mom', 'mum', 'mommy', 'mummy', 'mother', 'dad',
-  'daddy', 'father', 'papa', 'boyfriend', 'girlfriend', 'fiance', 'fiancee',
+  'daddy', 'father', 'papa', 'boyfriend', 'girlfriend', 'fiance', 'fiancee', 'lover', 'lovers',
 ]
 
 function seniorPhrases() {
@@ -346,7 +346,13 @@ function seniorPhrases() {
  * ("triple celebration") or in the printed text, which `JOINT_CARD_TEXT` finds (case-insensitive):
  * "Sophia & Joseph's", "Arieta & Richard are turning 10", "Barb is 6 & John is 4", "Richard's 2nd and Sophia's 5th".
  */
-export const JOINT_WORDS = ['joint', 'twin', 'twins', 'sibling', 'siblings', 'double', 'triple', 'combined']
+export const JOINT_WORDS = ['joint', 'twin', 'twins', 'sibling', 'siblings', 'double', 'triple', 'combined', 'couple', 'couples']
+
+/** "joint birthday", "twins", and "2 people", "two persons" (normalized query): a card for two or more people. */
+export function asksJointCard(normalizedQuery: string): boolean {
+  const words = new Set(normalizedQuery.split(' '))
+  return JOINT_WORDS.some((w) => words.has(w)) || /\b(?:2|two|both) (?:people|persons)\b/.test(normalizedQuery)
+}
 
 /** Words that make a birthday a kids birthday ("joint kids party, birthday", "birthday for children"). */
 export const KIDS_WORDS = ['kid', 'kids', 'child', 'children', 'childrens', 'toddler', 'toddlers']
@@ -362,12 +368,25 @@ export const JOINT_CARD_TEXT = [
  * close in meaning to any birthday ("my birthday", "birthday reminder") and are new, so they led plain
  * birthday searches.
  */
-export const NICHE_DESIGNS: { id: string; words: string[]; tags: string[]; namePattern: string }[] = [
+export const NICHE_DESIGNS: { id: string; words: string[]; tags: string[]; namePattern: string; occasions?: string[] }[] = [
   {
     id: 'zodiac',
     words: ['zodiac', 'astrology', 'astrological', 'horoscope', 'star sign', 'star signs', 'aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius', 'capricorn', 'aquarius', 'pisces'],
     tags: ['zodiac', 'zodiac_wheel'],
     namePattern: 'zodiac|astrolog|horoscope',
+  },
+  // A Christmas, Halloween, Easter or Valentine's birthday is a holiday design: on a plain search ("birthday
+  // decorations", "hapypy birthday", "sleepover party") it comes after the other equally good cards.
+  {
+    id: 'holiday',
+    words: [
+      'christmas', 'xmas', 'santa', 'gingerbread', 'halloween', 'spooky', 'horror', 'scary', 'haunted', 'costume',
+      'pumpkin', 'witch', 'ghost', 'easter', 'bunny', 'egg hunt', 'valentine', 'valentines', 'thanksgiving',
+      'hanukkah', 'st patricks', 'st patrick', 'fourth of july', '4th of july', 'winter', 'snow', 'holiday', 'holidays',
+    ],
+    tags: ['christmas_decor', 'christmas_tree', 'santa', 'santa_hat', 'gingerbread', 'gingerbread_house', 'easter_egg', 'dreidel', 'spooky'],
+    namePattern: 'christmas|xmas|halloween|easter|valentine|thanksgiving|santa|gingerbread|hanukkah|st\\.? ?patrick|fourth of july|4th of july',
+    occasions: ['christmas', 'halloween', 'easter', 'valentines', 'thanksgiving', 'hanukkah', 'st_patricks', 'holiday_party', 'holiday_greeting'],
   },
 ]
 
@@ -425,6 +444,8 @@ export const THEMES: SimpleDef[] = [
   { id: 'gaming', label: 'Video Games', phrases: ['video game', 'video games', 'gaming', 'gamer', 'minecraft', 'roblox', 'fortnite', 'arcade', 'level up'] },
   { id: 'anime', label: 'Anime & Cartoon', phrases: ['anime', 'cartoon', 'kawaii', 'manga'] },
   { id: 'faith', label: 'Faith & Religious', phrases: ['faith', 'religious', 'christian', 'biblical', 'spiritual', 'blessed', 'blessing'] },
+  // "islamic birthday invitation": Islamic cards, not the general faith theme (Christian baptism and cross cards).
+  { id: 'islamic', label: 'Islamic', phrases: ['islamic', 'islam', 'muslim', 'muslims', 'mosque', 'crescent moon', 'arabic calligraphy'] },
   { id: 'ethnic', label: 'Ethnic & Traditional', phrases: ['ethnic', 'traditional', 'mandala', 'paisley', 'henna', 'desi'] },
   { id: 'lights', label: 'Lights & Lanterns', phrases: ['lights', 'lanterns', 'candlelight', 'string lights', 'fairy lights'] },
   { id: 'love', label: 'Love & Hearts', phrases: ['love', 'romance', 'romantic', 'hearts'] },
@@ -445,7 +466,7 @@ const a = (id: string, label: string, themes: string[], phrases: string[] = []):
 export const ASSETS: AssetDef[] = [
   // Garden & nature
   a('butterfly', 'Butterfly', ['garden'], ['butterflies', 'mariposa', 'mariposas']),
-  a('bee', 'Bee', ['garden'], ['bees', 'honeybee', 'bumblebee', 'bumble bee', 'mommy to bee', 'honey']),
+  a('bee', 'Bee', ['garden'], ['bees', 'honeybee', 'bumblebee', 'bumble bee', 'mommy to bee', 'honey', 'abeja', 'abejas', 'abejita', 'abejitas']),
   a('ladybug', 'Ladybug', ['garden'], ['ladybugs', 'ladybird']),
   a('dragonfly', 'Dragonfly', ['garden']),
   a('bird', 'Bird', ['garden'], ['birds', 'hummingbird', 'songbird']),
@@ -546,7 +567,7 @@ export const ASSETS: AssetDef[] = [
   a('tennis', 'Tennis Racket', ['sports'], ['tennis', 'racket', 'pickleball']),
   a('golf', 'Golf Club', ['sports'], ['golf', 'golf ball']),
   a('volleyball', 'Volleyball', ['sports']),
-  a('bowling', 'Bowling Pin', ['sports'], ['bowling']),
+  a('bowling', 'Bowling Pin', ['sports'], ['bowling', 'boliche', 'bolos']),
   a('trophy', 'Trophy', ['sports'], ['trophies', 'medal']),
   a('cricket', 'Cricket Bat', ['sports'], ['cricket']),
   // Vehicles
@@ -820,7 +841,7 @@ export const ZULU_WORDS = /\b(umemulo|umgidi|umembeso|isimemo|umndeni|uyanimema|
 export const COLORS: SimpleDef[] = [
   { id: 'pink', label: 'Pink', phrases: ['pink', 'blush', 'rose pink', 'hot pink', 'magenta', 'fuchsia', 'fucsia', 'fuschia', 'fiusha', 'rosa'] },
   { id: 'red', label: 'Red', phrases: ['red', 'crimson', 'scarlet', 'ruby', 'cherry', 'rojo'] },
-  { id: 'burgundy', label: 'Burgundy', phrases: ['burgundy', 'maroon', 'wine', 'marsala'] },
+  { id: 'burgundy', label: 'Burgundy', phrases: ['burgundy', 'maroon', 'wine', 'marsala', 'vino', 'color vino', 'bordo', 'bordeaux', 'guinda'] },
   { id: 'orange', label: 'Orange', phrases: ['orange', 'coral', 'peach', 'apricot', 'tangerine'] },
   { id: 'yellow', label: 'Yellow', phrases: ['yellow', 'mustard', 'lemon', 'amarillo'] },
   { id: 'gold', label: 'Gold', phrases: ['gold', 'golden', 'dorado', 'champagne gold'] },
@@ -831,7 +852,7 @@ export const COLORS: SimpleDef[] = [
   { id: 'purple', label: 'Purple', phrases: ['purple', 'lavender', 'lilac', 'violet', 'plum', 'mauve', 'morado'] },
   { id: 'black', label: 'Black', phrases: ['black', 'dark', 'noir', 'negro'] },
   { id: 'white', label: 'White', phrases: ['white', 'ivory', 'cream', 'blanco'] },
-  { id: 'silver', label: 'Silver', phrases: ['silver', 'grey', 'gray', 'platinum', 'metallic'] },
+  { id: 'silver', label: 'Silver', phrases: ['silver', 'grey', 'gray', 'platinum', 'metallic', 'plateado', 'plata', 'gris'] },
   { id: 'brown', label: 'Brown & Neutral', phrases: ['brown', 'beige', 'tan', 'neutral', 'nude', 'kraft', 'taupe', 'earthy'] },
   { id: 'rose_gold', label: 'Rose Gold', phrases: ['rose gold', 'rosegold'] },
   { id: 'pastel', label: 'Pastel', phrases: ['pastel', 'pastels'] },
@@ -865,7 +886,7 @@ export const COLOR_SHADES: { words: string[]; shades: string }[] = [
   { words: ['sage'], shades: 'sage' },
   { words: ['mint'], shades: 'mint' },
   { words: ['emerald'], shades: 'emerald' },
-  { words: ['olive'], shades: 'olive' },
+  { words: ['olive', 'oliva', 'olivo'], shades: 'olive' },
   { words: ['ivory', 'cream'], shades: 'ivory|cream' },
   { words: ['beige', 'nude', 'taupe'], shades: 'beige|sand|taupe|nude' },
 ]

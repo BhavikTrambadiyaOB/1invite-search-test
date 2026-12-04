@@ -28,6 +28,12 @@ import { compilePhrases, extractMilestone, normalizeText, queryText, stripMilest
 import type { SearchIntent } from './types'
 import type { LearnedTerm, LearnedVocabulary } from './vocabulary'
 
+/**
+ * Words that say nothing about the design, also dropped from saved AI readings (resolve-intent): "2 people" is read as
+ * a joint card by asksJointCard. ("decorations" stays a word: holiday cards that match it rank after the others.)
+ */
+export const FILLER_WORDS = ['people', 'persons']
+
 /** Words that carry no meaning for search. */
 const STOPWORDS = new Set([
   'a', 'an', 'the', 'and', 'or', 'for', 'of', 'to', 'in', 'on', 'with', 'my', 'our', 'your', 'me', 'us',
@@ -36,6 +42,7 @@ const STOPWORDS = new Set([
   'free', 'premium', 'paid', 'best', 'new', 'latest', 'cute', 'beautiful', 'nice', 'simple', 'party', 'celebration',
   'event', 'year', 'years', 'old', 'th', 'st', 'nd', 'rd', 'child', 'children', 'kid', 'kids', 'toddler', 'baby',
   'olds', 'its', 'it', 'is', 'i', 'im', 'mine',
+  ...FILLER_WORDS,
 ])
 
 
