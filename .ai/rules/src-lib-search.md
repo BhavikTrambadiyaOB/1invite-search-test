@@ -52,10 +52,16 @@ A word that names a kind of thing ("effect", "activities") goes in KEYWORD_KINDS
 Fix results through query reading, vocabulary and ranking first; change template_search data only for a clear mis-tag the user agreed to, and write the old value in the decision entry.
 
 ## Tag chip order
-Show chips by RANKING.suggestions.steps (occasion, age and who, theme, element, style, color, format): with nothing chosen past the occasion, only the first open step; after a tag of a step is chosen, that step's other chips first, then the next open step. Skip a step the query names, or one with fewer than minChipsPerStep chips. While the occasion is open, show occasion groups or a tapped group's events only.
+Show chips by RANKING.suggestions.steps (occasion, age and who, theme, element, style, color, format): the first open step, then the step after it fills the row to RANKING.suggestions.max; after a tag of a step is chosen, that step's other chips first, then the next open step. Skip a step the query names, or one with fewer than minChipsPerStep chips. With no occasion named, show occasion groups only; a tapped group's events are followed by the next step.
 
 ## Design tag filters need every value
 Theme, element, style, mood and color filters need every chosen value on a card (@>), and their facet counts include their own group (ALL_OF_GROUPS). Occasion, age, gender, card type, language and photo stay one-of (OR) and offer no more chips once one is chosen.
 
 ## Occasion group chips use the plain group name
 Label occasion group chips and active group tags with the plain group name ("Birthday", "Wedding"), never "X Events". After a group is tapped, leave out its occasion with the same name from the event chips.
+
+## Occasion counts include their kinds
+Count a card for its occasions and their parents, once each, in the occasion facet, so a count equals what ticking that occasion keeps (filters take the whole family). Never offer the searched occasion as a chip of its own search.
+
+## A ticked occasion searches like the typed word
+With nothing typed and one chosen occasion (after leafOccasions drops chosen parents), read and rank the search as its label with that occasion, and offer its kinds as the occasion step. A chosen kind narrows its chosen parent instead of adding to it.

@@ -117,6 +117,12 @@ export async function suggestTags({
   const subOccasions = new Set<string>(
     [...mainOccasions].flatMap((o) => occasionFamilyFrom(vocab, o)).filter((o) => !mainOccasions.has(o)),
   )
+  // A ticked occasion with kinds (Birthday) still offers them, as typing it does; a kind narrows its parent.
+  const ticked = filters.occasions ?? []
+  const tickedLeaves = ticked.filter((o) => !ticked.some((other) => other !== o && occasionAncestorsFrom(vocab, other).includes(o)))
+  const tickedKinds = new Set(
+    tickedLeaves.flatMap((o) => occasionFamilyFrom(vocab, o)).filter((o) => !mainOccasions.has(o)),
+  )
 
   // Occasion, age, boy/girl, photo, card type and language values are OR-ed, so a second one would widen the
   // results: once one is chosen, that kind offers no more chips. Design tags (theme, element, style, mood, color)
@@ -165,7 +171,8 @@ export async function suggestTags({
     of = total,
     into = candidates,
   ) => {
-    if ((chosenIn[group] > 0 && !ALL_OF.has(group)) || asked.has(group)) return
+    const kindsLeft = group === 'occasions' && tickedKinds.size > 0
+    if ((chosenIn[group] > 0 && !ALL_OF.has(group) && !kindsLeft) || asked.has(group)) return
     const { weight } = cfg.groups[group]
     for (const v of values) {
       const key = `${group}:${v.id}`
@@ -189,7 +196,12 @@ export async function suggestTags({
 
   consider(
     'occasions',
-    facets.occasion.filter((o) => !mainOccasions.has(o.id) && !(askedAge && OCCASION_AGES[o.id] && OCCASION_AGES[o.id] !== askedAge)),
+    facets.occasion.filter(
+      (o) =>
+        !mainOccasions.has(o.id) &&
+        (ticked.length === 0 || tickedKinds.has(o.id)) &&
+        !(askedAge && OCCASION_AGES[o.id] && OCCASION_AGES[o.id] !== askedAge),
+    ),
   )
   if (browsing) return pick(candidates, cfg.max)
   if (!askedAge) consider('milestones', facets.milestones, (v) => ordinal(Number(v.id)))
@@ -205,7 +217,8 @@ export async function suggestTags({
   // Card types are counted over all results (the focus rows do not have them). Invitation is nearly every card.
   if (results) consider('docTypes', results.facets.docType.filter((d) => d.id !== 'invitation'), undefined, results.total)
 
-  const chosenGroups = new Set((Object.keys(chosenIn) as TagGroup[]).filter((g) => chosenIn[g] > 0))
+  // A ticked occasion answers the occasion step like a typed one: its kinds, if any, are the open step.
+  const chosenGroups = new Set((Object.keys(chosenIn) as TagGroup[]).filter((g) => chosenIn[g] > 0 && g !== 'occasions'))
   return withAskedChips(
     pick(candidates, cfg.max, (chips) => pairGenders(chips, genders, genderLabel, cfg.max), chosenGroups),
     askedChips(intent, filters, results),
@@ -265,9 +278,10 @@ function pairGenders(chosen: SuggestedTag[], genders: FacetValue[], label: (v: F
 }
 
 /**
- * Chips one step at a time (RANKING.suggestions.steps). With no tag chosen yet beyond the occasion, the first step
- * with at least minChipsPerStep chips. Once a tag of a step is chosen ("Princess"), that step's other chips come
- * first (more themes) and the next step's chips follow (elements), so the person can add more or move on. Kinds
+ * Chips two steps at a time (RANKING.suggestions.steps). With no tag chosen yet beyond the occasion, the first step
+ * with at least minChipsPerStep chips, then the step after it fills the row. Once a tag of a step is chosen
+ * ("Princess"), that step's other chips come first (more themes) and the next step's chips follow (elements), so
+ * the person can add more or move on. Kinds
  * in the order the step lists them, best score first. One chip per meaning: "Bear" next to "Teddy Bear", or
  * "Floral Border" next to "Floral & Botanical", says the same thing twice. Occasions and ages are always distinct.
  */
@@ -311,10 +325,19 @@ function pick(
   // The latest step with a chosen tag that still has chips is the one in progress.
   const current = steps.findLastIndex((groups, i) => groups.some((g) => chosenGroups.has(g)) && rows[i].length > 0)
   const next = rows.findIndex((row, i) => i > current && row.length >= cfg.minChipsPerStep)
-  if (current < 0) return next >= 0 ? rows[next] : []
+  const combine = (first: SuggestedTag[], then: SuggestedTag[]) => {
+    // The first step first; the step after it fills the rest of the row, so a short step ("birthday": First Birthday,
+    // Kids Birthday, Sweet 16) is followed by the next choices (Girl, Boy, ages) instead of leaving the row nearly empty.
+    const half = Math.ceil(max / 2)
+    const lead = first.slice(0, Math.max(half, max - then.length))
+    return [...lead, ...then.filter((t) => !lead.some((m) => m.label === t.label))].slice(0, max)
+  }
+  if (current < 0) {
+    if (next < 0) return []
+    const after = rows.findIndex((row, i) => i > next && row.length >= cfg.minChipsPerStep)
+    return after < 0 ? rows[next] : combine(rows[next], rows[after])
+  }
   if (next < 0) return rows[current]
-  // More of the step in progress first, then the next step; each keeps at least half the row when it can.
-  const half = Math.ceil(max / 2)
-  const more = rows[current].slice(0, Math.max(half, max - rows[next].length))
-  return [...more, ...rows[next].filter((t) => !more.some((m) => m.label === t.label))].slice(0, max)
+  // More of the step in progress first, then the next step.
+  return combine(rows[current], rows[next])
 }

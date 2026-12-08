@@ -1731,7 +1731,7 @@ export function Explainer() {
 
         <h4 style={{ fontSize: '1rem' } as CSSProperties}>One step at a time</h4>
         <p className={c('small')} style={{ margin: '0 0 8px' } as CSSProperties}>
-          The chips guide the search in fixed steps and show <b>only the first open step</b>. A step the search already
+          The chips guide the search in fixed steps and show <b>the first open step, then the step after it</b> to fill the row. A step the search already
           answers is skipped, and so is a step with fewer than 2 chips. After a tap, the rest of that step comes first
           and the next step follows, so more of the same kind can be added or the next step taken. An occasion, age,
           boy/girl, photo, card type or language is picked once; themes, elements, styles, moods and colors can be
@@ -1787,7 +1787,7 @@ export function Explainer() {
               <span className={c('chip on')}>Kitty Party</span>
               <span className={c('chip on')}>Pool &amp; Beach Party</span>
             </div>
-            <p>Up to 8 specific occasions, nothing else until one is tapped.</p>
+            <p>Up to 8 specific occasions, then the next choices (Girl, Boy, ages…) fill the row.</p>
           </div>
           <div className={c('case')}>
             <span className={c('lt')}>C</span>
@@ -1800,7 +1800,7 @@ export function Explainer() {
               <span className={c('chip')}>Floral &amp; Botanical</span>
               <span className={c('chip')}>Food &amp; Sweets</span>
             </div>
-            <p>The first open detail step only: age and who, then theme, element, style, color, format.</p>
+            <p>The first open detail step and the one after it: age and who, theme, element, style, color, format.</p>
           </div>
         </div>
 
@@ -1899,7 +1899,7 @@ export function Explainer() {
           <span className={c('tag')}>In one line</span>
           <span>
             A good chip splits the results well, is <b>special to this search</b>, and is a useful kind of chip. The score
-            orders chips inside a step; only the first open step is shown.
+            orders chips inside a step; the first open step and the next one are shown.
           </span>
         </div>
 
@@ -2041,6 +2041,15 @@ export function Explainer() {
                 Sidebar: <b>every option</b>, counted from all results
               </li>
               <li>Tapping a chip sets the same filter as the sidebar</li>
+              <li>
+                An occasion counts its kinds too: Birthday includes Kids Birthday and First Birthday cards, the same
+                cards ticking it keeps, so the Birthday chip and the sidebar show one number
+              </li>
+              <li>
+                Ticking one occasion with nothing typed works like typing it: ticking Birthday gives the order and
+                chips (First Birthday, Kids Birthday, Sweet 16) that “birthday” gives. Ticking a kind with its parent
+                (Birthday + Kids Birthday) keeps only the kind
+              </li>
             </ul>
           </div>
         </div>

@@ -4,7 +4,7 @@ import { isPriceFilterEnabled, withPriceFilterSetting } from './features'
 import { RANKING } from './ranking'
 import { isAiEnabled } from './ai-config'
 import { hasEmbeddingColumn, queryEmbedding } from './embeddings'
-import { isDateWord, normalizeQuery, stripQueryNoise, understoodAnything } from './parse-query'
+import { isDateWord, normalizeQuery, parseQuery, stripQueryNoise, understoodAnything } from './parse-query'
 import { resolveIntent } from './resolve-intent'
 import { getVocabulary, labelFor, learnedTerms, occasionAncestorsFrom, occasionFamilyFrom, phrasesFor, type VocabKind } from './vocabulary'
 import {
@@ -26,6 +26,7 @@ import {
   OCCASION_AGES,
   QUERY_AUDIENCES,
   RESERVED_OCCASION_WORDS,
+  INVITATION_TYPOS,
   occasionGroupId,
   type OccasionDef,
   type SimpleDef,
@@ -118,6 +119,14 @@ function groupLabel(_vocab: Awaited<ReturnType<typeof getVocabulary>>, id: strin
   return OCCASION_GROUP_BY_ID.get(id) ?? id
 }
 
+/**
+ * Chosen occasions without those that are a parent of another chosen one: "Birthday" + "Kids Birthday" means kids
+ * birthdays (the kind narrows its parent, it does not add to it).
+ */
+function leafOccasions(occasions: string[], vocab: Awaited<ReturnType<typeof getVocabulary>>): string[] {
+  return occasions.filter((o) => !occasions.some((other) => other !== o && occasionAncestorsFrom(vocab, other).includes(o)))
+}
+
 /** The applied filters as labelled chips (Birthday, 30th, Dinosaurs, With photo…). */
 function activeTags(filters: SearchFilters, vocab: Awaited<ReturnType<typeof getVocabulary>>): ActiveTag[] {
   const of = (group: ActiveTag['group'], values: string[] | undefined, toLabel: (v: string) => string) =>
@@ -187,9 +196,18 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
   const typedQuery = stripQueryNoise(rawQuery)
   // "1st birthday no photo": what is not wanted is set aside first, so the rest is read and matched without it.
   const negation = readNegations(typedQuery, learnedTerms(await getVocabulary()))
-  const query = negation.rest
+  // One ticked occasion and nothing typed ranks like typing it: ticking Birthday gives the order "birthday" gives.
+  // A ticked kind with its parent ("Birthday" + "Kids Birthday") counts as the kind alone.
+  const soleOccasion = normalizeQuery(typedQuery) === '' ? leafOccasions(filters.occasions ?? [], await getVocabulary()) : []
+  const tickedOccasion = soleOccasion.length === 1 ? soleOccasion[0] : null
+  const query = tickedOccasion ? labelFor(await getVocabulary(), 'occasion', tickedOccasion) : negation.rest
   const exclude = negation.exclude
-  const read = withoutIgnored(await resolveIntent(query), ignore)
+  const read = withoutIgnored(
+    tickedOccasion
+      ? { ...parseQuery(query, learnedTerms(await getVocabulary())), occasion: tickedOccasion, occasionConfidence: 1 }
+      : await resolveIntent(query),
+    ignore,
+  )
   // Date parts ("10 juin", "june 7") never have to appear on a design.
   const intent = { ...read, exclude, isFree: priceFilter ? read.isFree : null, keywords: read.keywords.filter((k) => !k.split(' ').every((w) => isDateWord(w) || /^\d+(st|nd|rd|th)?$/.test(w))) }
   const p = new Params()
@@ -226,6 +244,11 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
   // ---- What the query asks for -------------------------------------------
   const vocab = await getVocabulary()
   const occasionFamily = (id: string) => occasionFamilyFrom(vocab, id)
+  /** (occasion, itself or a parent) pairs for occasions that have parents, so counts include child occasions. */
+  const familyPairs: [string, string][] = [...vocab.byKind.occasion.keys()].flatMap((id) => {
+    const ancestors = occasionAncestorsFrom(vocab, id).filter((a) => a !== id)
+    return ancestors.length ? [[id, id] as [string, string], ...ancestors.map((a) => [id, a] as [string, string])] : []
+  })
   // Occasions learned by AI are not in taxonomy.ts; build their definition from the vocabulary.
   const occDef: OccasionDef | undefined = intent.occasion
     ? OCCASION_BY_ID.get(intent.occasion) ??
@@ -439,7 +462,9 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
   // Words in other scripts count as typed words too, so "عيد مبارك" is never read as browsing everything.
   // Dates and times ("november 21", "5:00") are left out: their numbers would match 21st birthdays and printed times.
   const allWords = queryText(withoutDatesAndTimes(query)).split(' ')
-  const queryWords = allWords.filter((w) => w && !['invitation', 'invitations', 'template', 'card', 'invite'].includes(w) && !isDateWord(w))
+  const queryWords = allWords.filter(
+    (w) => w && !['invitation', 'invitations', 'template', 'card', 'invite', ...INVITATION_TYPOS].includes(w) && !isDateWord(w),
+  )
   const textQuery = orTsQuery(queryWords)
   // When nothing in the query was understood (AI may return an empty reading for "zxqv blorf"),
   // the typed words themselves must match, so search never falls back to every template.
@@ -472,7 +497,7 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
   // colors) need every chosen value: Princess + Unicorn keeps cards with both, so each extra tag narrows. Other
   // groups (occasion, age, gender, language…) are OR-ed, and their own counts ignore that group so its other
   // options stay visible.
-  const selectedOccasions = (filters.occasions ?? []).flatMap((o) => occasionFamily(o))
+  const selectedOccasions = leafOccasions(filters.occasions ?? [], vocab).flatMap((o) => occasionFamily(o))
   const groupOccasions = groupedOccasions.filter((t) => chosenGroups.includes(groupIdOf(t))).map((t) => t.id)
   const filterFlags: Record<FilterGroup, string> = {
     occasionGroup: groupOccasions.length ? `coalesce(${inOccasions(p.add(groupOccasions))}, false)` : 'true',
@@ -748,9 +773,16 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
          select * from final
            order by ${RANK_ORDER}
           limit ${pageSize} offset ${offset}) r) as results,
+      -- A card counts for its occasions and their parents (a Kids Birthday card is also a Birthday), once each,
+      -- so a count matches what ticking that occasion keeps (the filter takes the whole family).
       (select coalesce(json_agg(json_build_object('id', occasion, 'count', c, 'format', f, 'fit', fit)), '[]') from (
          select o as occasion, count(*)::int c, mode() within group (order by format) f, avg(relevance)::real fit
-           from scored, unnest(array_remove(array[occasion] || extra_occasions, null)) o
+           from scored, lateral (
+             select distinct coalesce(m.anc, o0) o
+               from unnest(array_remove(array[occasion] || extra_occasions, null)) o0
+               left join unnest(${p.add(familyPairs.map((x) => x[0]))}::text[], ${p.add(familyPairs.map((x) => x[1]))}::text[]) m(d, anc)
+                 on m.d = o0
+           ) e
           where ${passes('occasion')} group by o order by c desc) x) as occasions,
       (select coalesce(json_agg(json_build_object('id', v, 'count', c)), '[]') from (
          select unnest(themes) v, count(*)::int c from scored where ${passes(ALL_OF_GROUPS.has('themes') ? undefined : 'themes')} group by v order by c desc limit 30) x) as themes,
@@ -841,9 +873,10 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     const inGroup = new Set(groupOccasions)
     // The tapped group already is "Birthday": its occasion of the same name would be the same tag again.
     const groupNames = new Set(chosenGroups.map((g) => groupLabel(vocab, g).toLowerCase()))
+    // The searched occasion itself ("anniversary") counts its kinds too, but is no chip of its own search.
     const options = (chosenGroups.length
       ? occasionCounts.filter((o) => inGroup.has(o.id) && !groupNames.has(labelFor(vocab, 'occasion', o.id).toLowerCase()))
-      : occasionCounts)
+      : occasionCounts.filter((o) => o.id !== strictOccasion?.id))
       .slice()
       .sort((a, b) => fitScore(b) - fitScore(a))
     quickTags = options.slice(0, RANKING.maxQuickTags).map((o) => {
@@ -902,7 +935,7 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     milestones: focusOf('milestones', (m) => ({ id: m.id, label: ordinal(Number(m.id)), count: m.count })),
     photo: focusOf('photo', (f) => ({ id: 'with', label: 'With photo', count: f.count })),
   }
-  const suggested = await suggestTags({ facets: focusFacets, total: row.focus_total, results: { facets, total: row.total }, intent, filters, appliedOccasion: strictOccasion?.id ?? null, vocab, browsing: !query.trim() && activeTags(filters, vocab).length === 0 })
+  const suggested = await suggestTags({ facets: focusFacets, total: row.focus_total, results: { facets, total: row.total }, intent, filters, appliedOccasion: strictOccasion?.id ?? null, vocab, browsing: !normalizeQuery(typedQuery) && activeTags(filters, vocab).length === 0 })
   // A query that names no event ("pizza", "dinner invitation") first asks what kind of event: Birthday,
   // Parties, Business & Community. A group whose results are nearly all one occasion shows that occasion.
   // Tapping a group ("Parties") then offers its events (Kitty Party, Sleepover, Food Party) as quick tags.
@@ -929,7 +962,8 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
   const suggestedTags: SuggestedTag[] = groupTags.length > 1
     ? groupTags
     : groupEvents.length >= cfg.minChipsPerStep
-    ? groupEvents
+    ? // A tapped group's events, then the next choices (Girl, Boy, ages…) fill the row.
+      [...groupEvents, ...suggested.filter((t) => t.group !== 'occasions')].slice(0, Math.max(cfg.max, groupEvents.length))
     : suggested
   return {
     searchId: null,

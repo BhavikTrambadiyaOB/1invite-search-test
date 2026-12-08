@@ -7,6 +7,21 @@ paths:
 
 # Src Lib Search decisions
 
+## 2026-12-08 · Short chip steps are followed by the next step
+- **Why:** The user found too few tags for "birthday" and a ticked Birthday: only First Birthday, Kids Birthday and Sweet 16 showed (3 chips), and asked for more tags.
+- **What:** The first open step is followed by the next open step until the row has 10 chips: "birthday" (typed or ticked) shows First Birthday, Kids Birthday, Sweet 16, then Girl, Boy and ages. A tapped group's events are followed the same way. Queries with no occasion still show occasion groups only.
+- **Files:** `src/lib/search/suggest-tags.ts`, `src/lib/search/search-templates.ts`, `src/components/search/how-it-works/explainer.tsx`
+
+## 2026-12-08 · Ticking an occasion ranks and suggests like typing it
+- **Why:** The user compared typing "birthday" with ticking Birthday: same 2,987 cards but a different order (newest first vs plain Birthday first) and different chips (ages vs kinds), and asked for both to work like typed.
+- **What:** One ticked occasion with an empty search box is read as its label with that occasion (rules only, no AI), so results and chips match the typed word. Its kinds stay the open occasion step; ticking a kind with its parent keeps only the kind. Occasion groups and two unrelated occasions keep the browse order. AI-off snapshot: 2,767 queries unchanged.
+- **Files:** `src/lib/search/search-templates.ts`, `src/lib/search/suggest-tags.ts`, `src/components/search/how-it-works/explainer.tsx`
+
+## 2026-12-08 · Occasion counts include kinds; invitation typos read as invitation
+- **Why:** Tester screenshot: for "inviation" the Birthday chip said 731 and the sidebar Birthday 513, and "birthday inviation" offered only First Birthday 7 and Kids Birthday 24. The sidebar counted only cards tagged plain Birthday while ticking it keeps the whole family, and the typo was searched as a word, keeping only cards that spell it that way.
+- **What:** Occasion counts (sidebar, quick tags) include child occasions once per card, so Birthday shows 2,987 in both places. Common typos of "invitation" (INVITATION_TYPOS) carry no meaning, like the word: "inviation" gives the same results and chips as "invitation". A broad searched occasion ("anniversary") is not offered as its own chip. AI-off snapshot: 2,767 queries unchanged.
+- **Files:** `src/lib/search/search-templates.ts`, `src/lib/search/taxonomy.ts`, `src/lib/search/parse-query.ts`, `src/components/search/how-it-works/explainer.tsx`
+
 ## 2026-12-07 · Group chips read "Birthday", not "Birthday Events"
 - **Why:** The user found "Birthday Events" then a "Birthday" chip after tapping it confusing ("inviation" test): the same tag shown twice under two names.
 - **What:** Group chips and the active group tag show the plain group name. After a group is tapped, the occasion with the same name (Birthday, Wedding, Anniversary) is not offered as an event chip; its cards stay in the results.

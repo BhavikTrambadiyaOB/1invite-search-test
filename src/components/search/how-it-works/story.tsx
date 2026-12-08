@@ -120,7 +120,7 @@ const RECAPS: Record<number, string[]> = {
     'Relevance = 40% occasion + 20% attributes + 15% words + 25% meaning.',
   ],
   4: [
-    'Chips show one step at a time: occasion → age and who → theme → element → style → color → format; asked steps are skipped.',
+    'Chips show the first open step and the next one: occasion → age and who → theme → element → style → color → format; asked steps are skipped.',
     'They are counted from the best matches only, not from every result.',
     'A good chip keeps 2–85% of them, is special to this search, and was not asked already.',
   ],

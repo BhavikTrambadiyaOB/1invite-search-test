@@ -291,11 +291,21 @@ export const FORMATS: SimpleDef[] = [
 /** Occasion groups where "card" usually means a greeting card ("christmas card", "diwali card"), not an invitation. */
 export const CARD_MEANS_GREETING_GROUPS = ['Holidays', 'Religious & Cultural', 'Greetings', 'Birthday'] as const
 
+/**
+ * Common typos of "invitation": they carry no meaning, like the word itself ("inviation" was searched as an
+ * unknown word and kept only the few cards that spell it that way).
+ */
+export const INVITATION_TYPOS = [
+  'inviation', 'inviations', 'invitaion', 'invitaions', 'invitaton', 'invitiation', 'invation', 'inivitation', 'invitatin',
+  'invitaiton', 'invtation', 'invitatoin', 'invitaation', 'invitatiom', 'invitetion', 'invitasion',
+]
+
 export const DOC_TYPES: SimpleDef[] = [
   { id: 'save_the_date', label: 'Save the Date', phrases: ['save the date', 'save our date', 'reminder', 'reminders'] },
   { id: 'greeting', label: 'Greeting Card', phrases: ['greeting', 'greetings', 'greeting card', 'greeting cards', 'wishes', 'wish', 'thank you card', 'ecard', 'e card', 'ecards'] },
   { id: 'announcement', label: 'Announcement', phrases: ['announcement', 'announcing', 'flyer', 'poster', 'notice', 'folleto', 'folletos'] },
-  { id: 'invitation', label: 'Invitation', phrases: ['invitation', 'invite', 'invites', 'invitations', 'invitacion', 'plantilla de invitacion', 'rsvp', 'join us', 'you are invited', 'youre invited'] },
+  { id: 'invitation', label: 'Invitation', phrases: ['invitation', 'invite', 'invites', 'invitations', 'invitacion',
+    ...INVITATION_TYPOS, 'plantilla de invitacion', 'rsvp', 'join us', 'you are invited', 'youre invited'] },
 ]
 
 // ---- Audiences --------------------------------------------------------------

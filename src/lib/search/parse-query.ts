@@ -3,6 +3,7 @@
  * { occasion: 'wedding_anniversary', milestone: 5 }. Free and instant.
  */
 import {
+  INVITATION_TYPOS,
   ASSETS,
   COLORS,
   DESIGN_GENDER_WORDS,
@@ -42,6 +43,7 @@ const STOPWORDS = new Set([
   'free', 'premium', 'paid', 'best', 'new', 'latest', 'cute', 'beautiful', 'nice', 'simple', 'party', 'celebration',
   'event', 'year', 'years', 'old', 'th', 'st', 'nd', 'rd', 'child', 'children', 'kid', 'kids', 'toddler', 'baby',
   'olds', 'its', 'it', 'is', 'i', 'im', 'mine',
+  ...INVITATION_TYPOS,
   ...FILLER_WORDS,
 ])
 
