@@ -40,7 +40,7 @@ const LINES: { verb: string; color: string; text: string }[] = [
   {
     verb: 'Suggest',
     color: 'var(--p4)',
-    text: 'Chips go from broad to specific: occasion groups → occasions → details.',
+    text: 'Chips show one step at a time: occasion → age and who → theme → element → style → color → format; asked steps are skipped.',
   },
   {
     verb: 'Suggest',

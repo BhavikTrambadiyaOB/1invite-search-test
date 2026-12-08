@@ -78,8 +78,6 @@ export const RANKING = {
   /** Suggested tags: chips that narrow the current results (see suggest-tags.ts). */
   suggestions: {
     max: 10,
-    /** For a query that fits many occasions, the occasion chips come first, then this many others. */
-    afterOccasionTags: 4,
     /** No chips for fewer results than this: there is little to narrow. */
     minResults: 8,
     /**
@@ -100,23 +98,41 @@ export const RANKING = {
     maxShare: 0.85,
     /** How much more common a value is here than in the whole catalog counts, up to this cap. */
     maxLift: 6,
-    /** Preference per kind of chip, and how many chips each kind may have. */
+    /**
+     * Chips guide one step at a time, in this order: occasion, age and who (boy / girl), theme, element, style,
+     * color, format. Only the first step that is still open is shown ("pink": occasions only; tap Kids Birthday,
+     * then ages and Boy / Girl…). A kind the query or a filter already names is skipped (no color step for "pink").
+     */
+    steps: [
+      ['occasions'],
+      ['genders', 'milestones'],
+      ['themes'],
+      ['assets'],
+      ['styles', 'moods'],
+      ['colors'],
+      ['docTypes', 'photo', 'languages'],
+    ],
+    /** A step needs this many chips to be shown (one chip is no choice); otherwise the next step is. */
+    minChipsPerStep: 2,
+    /** Occasion groups of a couple's card: Boy / Girl chips mean nothing there ("wedding floral"). */
+    noGenderGroups: ['Wedding', 'Anniversary'],
+    /** Preference per kind of chip (orders kinds sharing a step), and how many chips each kind may have. */
     /** A group chip ("Birthday") becomes its occasion chip when that occasion has this share of the group's cards. */
     singleOccasionGroupShare: 0.9,
     groups: {
       /** Occasion groups (Birthday, Parties…), the first step for a query that names no event. */
-      groups: { weight: 1.4, max: 4 },
+      groups: { weight: 1.4, max: 10 },
       occasions: { weight: 1.4, max: 3 },
       milestones: { weight: 1.25, max: 3 },
       themes: { weight: 1.15, max: 3 },
       genders: { weight: 1.1, max: 2 },
-      assets: { weight: 1, max: 3 },
+      assets: { weight: 1, max: 4 },
       photo: { weight: 0.9, max: 1 },
       languages: { weight: 0.9, max: 1 },
       moods: { weight: 0.8, max: 1 },
-      styles: { weight: 0.75, max: 1 },
+      styles: { weight: 0.75, max: 2 },
       colors: { weight: 0.7, max: 2 },
-      /** Card type (Save the Date, Greeting Card…): offered when the query names one (it only ranks). */
+      /** Card type (Save the Date, Greeting Card…). Invitation is never a chip: nearly every card is one. */
       docTypes: { weight: 1.3, max: 1 },
     },
     /** Values never offered as chips: the photo frame is the "With photo" chip, typography is on most cards. */

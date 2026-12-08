@@ -144,9 +144,9 @@ const EXAMPLES: Example[] = [
     ],
     tags: [
       ['Parties', 159],
-      ['Wedding Events', 89],
+      ['Wedding', 89],
       ['Holidays', 84],
-      ['Birthday Events', 39],
+      ['Birthday', 39],
       ['Autumn & Fall', 34],
       ['Cozy', 92],
       ['Fork', 29],

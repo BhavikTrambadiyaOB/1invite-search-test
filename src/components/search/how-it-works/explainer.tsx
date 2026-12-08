@@ -1724,8 +1724,37 @@ export function Explainer() {
             Invitation is never offered, since nearly every card is one.
           </li>
           <li>With 40 results or fewer, a chip needs 3 cards instead of 5, so a small search still gets choices.</li>
-          <li>One place is kept for the best style chip, since styles otherwise score lowest and rarely show.</li>
+          <li>
+            Wedding and anniversary searches get no Boy / Girl chips: a couple&rsquo;s card has no boy or girl choice.
+          </li>
         </ul>
+
+        <h4 style={{ fontSize: '1rem' } as CSSProperties}>One step at a time</h4>
+        <p className={c('small')} style={{ margin: '0 0 8px' } as CSSProperties}>
+          The chips guide the search in fixed steps and show <b>only the first open step</b>. A step the search already
+          answers is skipped, and so is a step with fewer than 2 chips. After a tap, the rest of that step comes first
+          and the next step follows, so more of the same kind can be added or the next step taken. An occasion, age,
+          boy/girl, photo, card type or language is picked once; themes, elements, styles, moods and colors can be
+          picked many times, and each one narrows: Princess + Floral keeps cards with both.
+        </p>
+        <ol
+          className={c('small')}
+          style={{ margin: '0 0 8px', paddingLeft: '22px', display: 'flex', flexDirection: 'column', gap: '2px' } as CSSProperties}
+        >
+          <li><b>Occasion</b>: occasion groups, a tapped group&rsquo;s events, or kinds of the asked occasion</li>
+          <li><b>Age and who</b>: Boy / Girl (Men / Women for adults), then ages</li>
+          <li><b>Theme</b>: Princess &amp; Royal, Safari &amp; Jungle</li>
+          <li><b>Element</b>: Heart, Castle, Balloon</li>
+          <li><b>Style</b> and mood: Whimsical &amp; Cute, Romantic</li>
+          <li><b>Color</b>: Pastel, Black</li>
+          <li><b>Format</b>: card type (Greeting Card, Save the Date), With photo, a language</li>
+        </ol>
+        <p className={c('small')} style={{ margin: '0 0 12px' } as CSSProperties}>
+          “pink” shows occasion groups → tap Birthday: birthday occasions (Kids Birthday, First Birthday…) → tap Kids Birthday: Girl, Boy and ages →
+          tap Girl: more ages, then themes → tap 1st: themes → tap Princess &amp; Royal (17 cards): Floral &amp;
+          Botanical, then elements (Heart, Crown…) → tap Floral (8 cards, both themes): elements. Color is skipped all
+          the way, since “pink” already names one. “1st birthday safari” starts at Boy / Girl.
+        </p>
 
         <div className={c('cases')}>
           <div className={c('case')}>
@@ -1737,16 +1766,16 @@ export function Explainer() {
                 Parties <span className={c('ct')}>159</span>
               </span>
               <span className={c('chip on')}>
-                Wedding Events <span className={c('ct')}>89</span>
+                Wedding <span className={c('ct')}>89</span>
               </span>
               <span className={c('chip on')}>
                 Holidays <span className={c('ct')}>84</span>
               </span>
               <span className={c('chip on')}>
-                Birthday Events <span className={c('ct')}>39</span>
+                Birthday <span className={c('ct')}>39</span>
               </span>
             </div>
-            <p>Up to 4 occasion groups, then up to 4 detail chips.</p>
+            <p>Up to 10 occasion groups, nothing else until one is tapped.</p>
           </div>
           <div className={c('case')}>
             <span className={c('lt')}>B</span>
@@ -1758,7 +1787,7 @@ export function Explainer() {
               <span className={c('chip on')}>Kitty Party</span>
               <span className={c('chip on')}>Pool &amp; Beach Party</span>
             </div>
-            <p>Up to 8 specific occasions, then up to 4 detail chips.</p>
+            <p>Up to 8 specific occasions, nothing else until one is tapped.</p>
           </div>
           <div className={c('case')}>
             <span className={c('lt')}>C</span>
@@ -1766,12 +1795,12 @@ export function Explainer() {
             <span className={c('q')}>“kitty party”</span>
             <div className={c('chips')}>
               <span className={c('chip')}>Glamour</span>
-              <span className={c('chip')}>Teacup</span>
-              <span className={c('chip')}>High Heel</span>
-              <span className={c('chip')}>Watercolor</span>
-              <span className={c('chip')}>Pink</span>
+              <span className={c('chip')}>Tea</span>
+              <span className={c('chip')}>Dance</span>
+              <span className={c('chip')}>Floral &amp; Botanical</span>
+              <span className={c('chip')}>Food &amp; Sweets</span>
             </div>
-            <p>Detail chips only: milestone, boy/girl, theme, element, photo, language, mood, style, color.</p>
+            <p>The first open detail step only: age and who, then theme, element, style, color, format.</p>
           </div>
         </div>
 
@@ -1810,9 +1839,7 @@ export function Explainer() {
           <div className={c('tf-row')}>
             <span className={c('lab')}>narrowed</span>
             <div className={c('chips')}>
-              <span className={c('chip')}>With photo</span>
-              <span className={c('chip')}>Pink</span>
-              <span className={c('chip')}>Floral</span>
+              <span className={c('chip')}>next open step: themes, then elements…</span>
             </div>
           </div>
         </div>
@@ -1830,7 +1857,8 @@ export function Explainer() {
                   <li>Fewer than 8 of them? Widen to all templates of the asked occasion</li>
                   <li>
                     With an occasion asked, only that occasion’s templates count. Filler templates never decide the
-                    chips
+                    chips. A picked occasion chip replaces the searched one: “opening” + Housewarming counts the
+                    housewarming cards
                   </li>
                   <li>No chips at all below 8 results</li>
                 </ul>
@@ -1847,7 +1875,7 @@ export function Explainer() {
                   </li>
                   <li>Case A needs at least 2 groups, otherwise case B is used</li>
                   <li>Occasions need 5+ templates, or 2+ inside a tapped group</li>
-                  <li>A group that shares a name with an occasion reads “Wedding Events”, so it never repeats</li>
+                  <li>A group shows its plain name (“Birthday”); after it is tapped, its occasion of the same name is not offered again</li>
                 </ul>
               </div>
             </div>
@@ -1870,8 +1898,8 @@ export function Explainer() {
         <div className={c('oneline')}>
           <span className={c('tag')}>In one line</span>
           <span>
-            A good chip splits the results well, is <b>special to this search</b>, and is a useful kind of chip. Then we
-            pick the best 10, a few per kind, without repeats.
+            A good chip splits the results well, is <b>special to this search</b>, and is a useful kind of chip. The score
+            orders chips inside a step; only the first open step is shown.
           </span>
         </div>
 
@@ -1883,7 +1911,7 @@ export function Explainer() {
             </h4>
             <p>
               “pink birthday” never suggests Pink or Birthday, nor a parent occasion (a kids birthday is already a
-              birthday).
+              birthday). A kind the search names is left out: “safari” gets no other theme chips, “pink” no colors.
             </p>
           </div>
           <div className={c('card')}>
@@ -1900,7 +1928,10 @@ export function Explainer() {
               <Layers className={c('i')} aria-hidden />
               Narrows, not widens
             </h4>
-            <p>Once one milestone is picked, no second milestone: two milestones in a filter widen the list.</p>
+            <p>
+              Once one milestone, occasion or boy/girl is picked, no second one: two of them widen the list. Themes,
+              elements, styles and colors can be added, since each must be on the card.
+            </p>
           </div>
         </div>
 
@@ -1948,8 +1979,8 @@ export function Explainer() {
         <div className={c('note')}>
           <Info className={c('i')} aria-hidden />
           <span>
-            Final pick: best score first, at most 10 chips, a cap per kind (3 milestones, 3 themes, 2 colors…), and no
-            two chips that say the same thing (“Bear” next to “Teddy Bear”, “1st” next to “First Birthday”). Photo frame
+            Final pick: the first open step (occasion, age and who, theme, element, style, color, format) with 2+ chips,
+            at most 10 chips, and no two chips that say the same thing (“Bear” next to “Teddy Bear”, “1st” next to “First Birthday”). Photo frame
             and typography are never chips.
           </span>
         </div>

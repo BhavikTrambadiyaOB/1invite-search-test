@@ -62,8 +62,8 @@ export type SearchIntent = {
 }
 
 /**
- * User-selected filters. Values in the same group combine with OR (floral or butterfly);
- * different groups combine with AND (floral and free).
+ * User-selected filters. Different groups combine with AND (floral and free). Design tags (themes, assets, styles,
+ * moods, colors) need every chosen value (princess and unicorn); other groups combine with OR (girl or boy).
  */
 export type SearchFilters = {
   /** Occasion groups by id (parties, birthday…): every occasion in the group, also through "Also fits". */
@@ -122,7 +122,7 @@ export type FacetValue = {
 
 export type QuickTag = { occasion: string; label: string; count: number }
 
-/** The filter group a suggested tag sets. Values in a group combine with OR, groups with AND. */
+/** The filter group a suggested tag sets. Groups combine with AND; see SearchFilters for values in one group. */
 export type TagGroup = 'groups' | 'occasions' | 'milestones' | 'genders' | 'themes' | 'assets' | 'styles' | 'colors' | 'moods' | 'languages' | 'photo' | 'docTypes'
 
 /**

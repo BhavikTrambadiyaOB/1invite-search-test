@@ -32,8 +32,8 @@ const QUESTIONS: { step: string; color: string; q: string; a: string }[] = [
   {
     step: 'Suggest',
     color: 'var(--p4)',
-    q: 'Why does “pizza” offer Parties as a chip, but “kitty party” offers Teacup and Pink?',
-    a: '“pizza” names no occasion, so chips start broad (occasion groups and occasions). “kitty party” names a clear occasion, so chips go straight to details inside it.',
+    q: 'Why does “pizza” offer Parties as a chip, but “kitty party” offers Glamour and Tea?',
+    a: 'Chips show one step at a time. “pizza” names no occasion, so the occasion step comes first (Kids Birthday, Parties). “kitty party” answers the occasion, and has no age or boy/girl choice, so the next open step is themes.',
   },
   {
     step: 'Rank',

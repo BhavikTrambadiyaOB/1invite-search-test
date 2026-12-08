@@ -26,7 +26,7 @@ const FIELDS: [string, string, Mark, Mark, Mark, Mark, string][] = [
     '“birthday” shows birthday templates first; strict when 90%+ sure',
   ],
   ['Also fits', 'AI', 'y', 'y', 'y', 'y', 'A 4th-birthday template also shows for Kids Birthday'],
-  ['Occasion group', 'From the occasion', '', '', 'y', 'y', 'Parties / Wedding Events chips and group filter'],
+  ['Occasion group', 'From the occasion', '', '', 'y', 'y', 'Parties / Wedding chips and group filter'],
   ['Milestone', 'AI or rules', '', 'y', 'y', 'y', 'Exact milestone first, then closest; milestone chips'],
   ['Format', 'AI', 'y', 'y', 'y', 'y', '“dinner invitation” anchors on dinners; “Birthday Dinner” chip'],
   ['Type', 'AI', '', 'y', 'y', '', '“eid wishes” puts greetings first'],

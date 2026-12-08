@@ -45,12 +45,17 @@ function catalogCounts(): Promise<CatalogCounts> {
 
 type Candidate = SuggestedTag & { score: number }
 
+/** Kinds whose chosen values must all be on a card (search-templates ALL_OF_GROUPS): more of them still narrow. */
+const ALL_OF = new Set<TagGroup>(['themes', 'assets', 'styles', 'moods', 'colors'])
+
 /**
  * Picks the chips that narrow the current results best. A good chip:
  * - keeps a useful share of the results (not 2 of 900, not 880 of 900),
  * - is more common here than in the whole catalog ("Dinosaurs" for a kids birthday, not "Greenery"),
  * - is not something the query or a filter already asks for.
- * Kinds are mixed (occasion, age, theme, element, boy/girl, photo, color…) so the row offers real choices.
+ * Chips guide one step at a time (RANKING.suggestions.steps): occasion, age and boy/girl, theme, element, style,
+ * color, then card type / photo / language. Only the first open step is shown; a kind the query or a filter
+ * already names is skipped ("1st birthday safari" starts at Boy / Girl, then elements).
  */
 export async function suggestTags({
   facets,
@@ -113,8 +118,9 @@ export async function suggestTags({
     [...mainOccasions].flatMap((o) => occasionFamilyFrom(vocab, o)).filter((o) => !mainOccasions.has(o)),
   )
 
-  // Values in a filter group are OR-ed, so a second "age" or "color" would widen the results, not narrow
-  // them. Once an occasion is chosen, the next step is inside it (theme, boy/girl…), not a sibling occasion.
+  // Occasion, age, boy/girl, photo, card type and language values are OR-ed, so a second one would widen the
+  // results: once one is chosen, that kind offers no more chips. Design tags (theme, element, style, mood, color)
+  // need every chosen value, so more of them still narrow ("Princess", then "Unicorn").
   const chosenIn: Record<TagGroup, number> = {
     groups: filters.groups?.length ?? 0,
     occasions: filters.occasions?.length ?? 0,
@@ -135,15 +141,36 @@ export async function suggestTags({
   // A 35th or "adult" birthday is for men and women, not boys and girls (same tags, other words).
   const adult = (askedAge ?? 0) >= cfg.adultAge || intent.audience === 'adults' || intent.audience === 'seniors'
   const genderLabel = (v: FacetValue) => (adult ? (v.id === 'girl' ? 'Women' : 'Men') : v.label)
+  // A kind the query already names is answered: other values of it are not the next step ("safari": no Woodland).
+  const asked = new Set<TagGroup>([
+    ...(intent.themes.length ? ['themes' as const] : []),
+    ...(intent.assets.length ? ['assets' as const] : []),
+    ...(intent.styles.length ? ['styles' as const] : []),
+    ...(intent.moods.length ? ['moods' as const] : []),
+    ...(intent.colors.length ? ['colors' as const] : []),
+    ...(intent.language ? ['languages' as const] : []),
+    ...(intent.hasPhoto || intent.exclude?.photo ? ['photo' as const] : []),
+    ...(intent.docType ? ['docTypes' as const] : []),
+    // A couple's card (wedding, anniversary) has no boy / girl choice.
+    ...([...mainOccasions].some((o) => (cfg.noGenderGroups as readonly string[]).includes(vocab.byKind.occasion.get(o)?.occasionGroup ?? ''))
+      ? ['genders' as const]
+      : []),
+  ])
   const candidates: Candidate[] = []
   const maxFit = Math.max(0, ...facets.occasion.map((o) => o.fit ?? 0))
-  const consider = (group: TagGroup, values: FacetValue[], label: (v: FacetValue) => string = (v) => v.label) => {
-    if (chosenIn[group] > 0) return
+  const consider = (
+    group: TagGroup,
+    values: FacetValue[],
+    label: (v: FacetValue) => string = (v) => v.label,
+    of = total,
+    into = candidates,
+  ) => {
+    if ((chosenIn[group] > 0 && !ALL_OF.has(group)) || asked.has(group)) return
     const { weight } = cfg.groups[group]
     for (const v of values) {
       const key = `${group}:${v.id}`
       if (taken.has(key) || skip.has(key)) continue
-      const share = v.count / total
+      const share = v.count / of
       if (v.count < minCount || share < cfg.minShare || share > cfg.maxShare) continue
       const catalogShare = Math.max(counts.get(key) ?? v.count, 1) / catalogTotal
       const lift = Math.min(share / catalogShare, cfg.maxLift)
@@ -153,7 +180,7 @@ export async function suggestTags({
       const familyBoost = group === 'occasions' && subOccasions.has(v.id) ? 1.5 : 1
       // An occasion whose cards fit the search words better is the likelier next step (half the weight).
       const fitBoost = v.fit !== undefined && maxFit > 0 ? 0.5 + (0.5 * v.fit) / maxFit : 1
-      candidates.push({
+      into.push({
         group, value: v.id, label: label(v), count: v.count,
         score: balance * Math.sqrt(lift) * weight * familyBoost * fitBoost,
       })
@@ -164,7 +191,7 @@ export async function suggestTags({
     'occasions',
     facets.occasion.filter((o) => !mainOccasions.has(o.id) && !(askedAge && OCCASION_AGES[o.id] && OCCASION_AGES[o.id] !== askedAge)),
   )
-  if (browsing) return pick(candidates, cfg.max, cfg.max)
+  if (browsing) return pick(candidates, cfg.max)
   if (!askedAge) consider('milestones', facets.milestones, (v) => ordinal(Number(v.id)))
   const genders = facets.gender.filter((g) => g.id === 'girl' || g.id === 'boy')
   consider('genders', genders, genderLabel)
@@ -175,8 +202,15 @@ export async function suggestTags({
   consider('moods', facets.moods)
   consider('styles', facets.styles)
   consider('colors', facets.colors)
+  // Card types are counted over all results (the focus rows do not have them). Invitation is nearly every card.
+  if (results) consider('docTypes', results.facets.docType.filter((d) => d.id !== 'invitation'), undefined, results.total)
 
-  return withAskedChips(pairGenders(pick(candidates, cfg.max), genders, genderLabel, cfg.max), askedChips(intent, filters, results), cfg.max)
+  const chosenGroups = new Set((Object.keys(chosenIn) as TagGroup[]).filter((g) => chosenIn[g] > 0))
+  return withAskedChips(
+    pick(candidates, cfg.max, (chips) => pairGenders(chips, genders, genderLabel, cfg.max), chosenGroups),
+    askedChips(intent, filters, results),
+    cfg.max,
+  )
 }
 
 /**
@@ -230,45 +264,57 @@ function pairGenders(chosen: SuggestedTag[], genders: FacetValue[], label: (v: F
   return out.filter((_, i) => i !== last)
 }
 
-/** Best first, a few per kind, one chip per meaning. */
-function pick(candidates: Candidate[], max: number, maxPerGroup?: number): SuggestedTag[] {
+/**
+ * Chips one step at a time (RANKING.suggestions.steps). With no tag chosen yet beyond the occasion, the first step
+ * with at least minChipsPerStep chips. Once a tag of a step is chosen ("Princess"), that step's other chips come
+ * first (more themes) and the next step's chips follow (elements), so the person can add more or move on. Kinds
+ * in the order the step lists them, best score first. One chip per meaning: "Bear" next to "Teddy Bear", or
+ * "Floral Border" next to "Floral & Botanical", says the same thing twice. Occasions and ages are always distinct.
+ */
+function pick(
+  candidates: Candidate[],
+  max: number,
+  finish: (chips: SuggestedTag[]) => SuggestedTag[] = (c) => c,
+  chosenGroups: Set<TagGroup> = new Set(),
+): SuggestedTag[] {
   const cfg = RANKING.suggestions
-  // Best first, a few per kind, and one chip per meaning: "Bear" next to "Teddy Bear", or "Floral Border"
-  // next to "Floral & Botanical", says the same thing twice. Occasions and ages are always distinct.
-  candidates.sort((a, b) => b.score - a.score)
-  const perGroup = new Map<TagGroup, number>()
-  const seenWords = new Set<string>()
+  const steps = cfg.steps as readonly (readonly TagGroup[])[]
   const wordsOf = (label: string) =>
     normalizeText(label)
       .split(' ')
       .filter((w) => w.length >= 4)
       .map((w) => singularPhrase(w))
-  const chosen: SuggestedTag[] = []
-  const chosenOccasions = new Set<string>()
-  for (const c of candidates) {
-    if (chosen.length >= max) break
-    if ((perGroup.get(c.group) ?? 0) >= (maxPerGroup ?? cfg.groups[c.group].max)) continue
-    // "1st" adds nothing next to "First Birthday".
-    if (c.group === 'milestones' && [...chosenOccasions].includes(MILESTONE_BIRTHDAYS[Number(c.value)] ?? '')) continue
-    if (c.group !== 'occasions' && c.group !== 'milestones') {
-      const words = wordsOf(c.label)
-      if (words.some((w) => seenWords.has(w))) continue
-      for (const w of words) seenWords.add(w)
+  const chipsOf = (groups: readonly TagGroup[]): SuggestedTag[] => {
+    const queue = candidates
+      .filter((c) => groups.includes(c.group))
+      .sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group) || b.score - a.score)
+    const seenWords = new Set<string>()
+    const chosenOccasions = new Set<string>()
+    const chosen: SuggestedTag[] = []
+    for (const c of queue) {
+      if (chosen.length >= max) break
+      // "1st" adds nothing next to "First Birthday".
+      if (c.group === 'milestones' && chosenOccasions.has(MILESTONE_BIRTHDAYS[Number(c.value)] ?? '')) continue
+      // "Save the Date" as a card type and as an occasion.
+      if (chosen.some((t) => t.label.toLowerCase() === c.label.toLowerCase())) continue
+      if (c.group !== 'occasions' && c.group !== 'milestones') {
+        const words = wordsOf(c.label)
+        if (words.some((w) => seenWords.has(w))) continue
+        for (const w of words) seenWords.add(w)
+      }
+      if (c.group === 'occasions') chosenOccasions.add(c.value)
+      chosen.push({ group: c.group, value: c.value, label: c.label, count: c.count })
     }
-    if (c.group === 'occasions') chosenOccasions.add(c.value)
-    perGroup.set(c.group, (perGroup.get(c.group) ?? 0) + 1)
-    chosen.push({ group: c.group, value: c.value, label: c.label, count: c.count })
+    return finish(chosen)
   }
-  // Styles score lowest (they are on many cards), so a full row rarely has one. Keep one place for the best
-  // style that qualified, in place of the weakest detail chip (occasions, ages and boy/girl stay).
-  const style = candidates.find((c) => c.group === 'styles' && !wordsOf(c.label).some((w) => seenWords.has(w)))
-  if (style && !chosen.some((t) => t.group === 'styles') && (maxPerGroup ?? cfg.groups.styles.max) > 0) {
-    const tag = { group: style.group, value: style.value, label: style.label, count: style.count }
-    if (chosen.length < max) chosen.push(tag)
-    else {
-      const weakest = chosen.findLastIndex((t) => !['occasions', 'milestones', 'genders'].includes(t.group))
-      if (weakest >= 0) chosen.splice(weakest, 1, tag)
-    }
-  }
-  return chosen
+  const rows = steps.map(chipsOf)
+  // The latest step with a chosen tag that still has chips is the one in progress.
+  const current = steps.findLastIndex((groups, i) => groups.some((g) => chosenGroups.has(g)) && rows[i].length > 0)
+  const next = rows.findIndex((row, i) => i > current && row.length >= cfg.minChipsPerStep)
+  if (current < 0) return next >= 0 ? rows[next] : []
+  if (next < 0) return rows[current]
+  // More of the step in progress first, then the next step; each keeps at least half the row when it can.
+  const half = Math.ceil(max / 2)
+  const more = rows[current].slice(0, Math.max(half, max - rows[next].length))
+  return [...more, ...rows[next].filter((t) => !more.some((m) => m.label === t.label))].slice(0, max)
 }

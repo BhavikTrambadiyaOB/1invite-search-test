@@ -7,6 +7,36 @@ paths:
 
 # Src Lib Search decisions
 
+## 2026-12-07 · Group chips read "Birthday", not "Birthday Events"
+- **Why:** The user found "Birthday Events" then a "Birthday" chip after tapping it confusing ("inviation" test): the same tag shown twice under two names.
+- **What:** Group chips and the active group tag show the plain group name. After a group is tapped, the occasion with the same name (Birthday, Wedding, Anniversary) is not offered as an event chip; its cards stay in the results.
+- **Files:** `src/lib/search/search-templates.ts`, `src/components/search/how-it-works/explainer.tsx`
+
+## 2026-12-04 · Chips count the picked occasion, not the searched one
+- **Why:** Testing "opening" then tapping Housewarming showed no chips: the query reads as Grand Opening, chips counted only Grand Opening cards, and the Housewarming filter left none. After Corporate Event, only the 3 cards saying "opening" were counted.
+- **What:** A picked occasion filter replaces the query occasion when choosing the cards chips are counted from. When the best tier has fewer than minResults cards, the first focusFallback results of every tier are used.
+- **Files:** `src/lib/search/search-templates.ts`, `src/components/search/how-it-works/explainer.tsx`
+
+## 2026-12-04 · Pick many design tags; each narrows
+- **Why:** The user wanted to pick as many template tags as they like with the step-by-step chips, except the occasion, which is picked once. Before, a chosen theme closed its kind (a second one would have widened the results, since values were OR-ed).
+- **What:** Themes, elements, styles, moods and colors now need every chosen value (Princess + Floral keeps cards with both), in chips and the sidebar. After a tap, the chips show the rest of that step first, then the next step. Occasion, age, boy/girl, card type, photo and language stay one pick.
+- **Files:** `src/lib/search/search-templates.ts`, `src/lib/search/suggest-tags.ts`, `src/lib/search/types.ts`, `src/components/search/how-it-works/explainer.tsx`
+
+## 2026-12-04 · Up to 10 occasion group chips
+- **Why:** The user asked why only 4 occasion chips showed: with chips shown one step at a time, the occasion step is the whole row, so 4 groups left it half empty.
+- **What:** A query that names no occasion shows every occasion group with 5+ cards, up to 10, best fit first.
+- **Files:** `src/lib/search/ranking.ts`, `src/components/search/how-it-works/explainer.tsx`
+
+## 2026-12-04 · Tag chips show one step at a time
+- **Why:** The user did not like a mixed row filled from several kinds: chips should guide step by step. "pink" first shows only occasion chips; after a tap, age and who; then theme, element, style, color (skipped when the query names one) and format.
+- **What:** Only the first open step is shown: occasion → age and who → theme → element → style/mood → color → format (card type, photo, language). A step the query or a filter answers, or with fewer than 2 chips, is skipped. Occasion groups and a tapped group's events show alone. Replaces the same-day fixed order that filled the row from all steps.
+- **Files:** `src/lib/search/suggest-tags.ts`, `src/lib/search/ranking.ts`, `src/lib/search/search-templates.ts`, `src/components/search/how-it-works/explainer.tsx`
+
+## 2026-12-04 · Tag chips come in a fixed step order and fill the row
+- **Why:** The user asked for a predictable chip row: occasion first when the query has none, then style, format, elements and so on, with a kind the query already names hidden and its places given to other kinds, so the row always offers choices. Before, one mixed score put ages, elements and genders in a different order per query (First Birthday came last for "kids birthday dinosaur") and other themes still showed for "safari".
+- **What:** Chips go occasion → age → boy/girl → theme → element → style/mood → color → format (card type, photo, language), each with a few places; leftover places go to the remaining steps in turn up to each kind cap. A kind the query names is hidden. Wedding and anniversary searches get no Boy / Girl. Short rows are filled with style, mood, color, photo and language chips of all results. After occasion group chips, the other steps fill up to 10.
+- **Files:** `src/lib/search/suggest-tags.ts`, `src/lib/search/ranking.ts`, `src/lib/search/search-templates.ts`, `src/components/search/how-it-works/explainer.tsx`
+
 ## 2026-11-27 · Holiday and unasked card types rank as niche; Islamic, lover, 2 people, Spanish words
 - **Why:** v3 phase 2 new feedback (329 notes, 26-27 Nov): "birthday decorations", "birthday, party, decorations", "unique, decorative" opened with Christmas, Easter and gingerbread cards, and Halloween / Christmas cards showed high on plain searches (hapypy birthday, sleepover party, 13 bday); "islamic birthday invitation" showed Christian baptism cards (faith theme); "elegant birthday invitation, sleek", "classic birthday", "princess birthday" had a Save the Date at #1–5; "lover", "2 people … couple", boliche, abejita, color vino, bordo plateado, verde olivo were not read. User chose groups 1–4 with no worse results.
 - **What:** NICHE_DESIGNS gets a holiday entry (Christmas / Halloween / Easter / Valentine / Thanksgiving / Hanukkah / St Patrick / July 4th tags, names and extra occasions): on a search that does not name a holiday these cards come after equally good ones. An unasked Save the Date or Announcement (no card type, or Invitation, asked) is niche too. New Islamic theme (islamic, muslim, mosque…). lover is an adult person word; couple / couples and "2 / two / both people" ask a joint card (asksJointCard shared with Explain numbers); people / persons are filler, also dropped from saved AI keywords. Spanish: boliche → bowling, abejita → bee, vino / bordo / guinda → burgundy, plateado / plata / gris → silver, olivo / oliva → olive shade. "decorations" stays a word (dropping it changed success-rated decor queries). Checks: AI-off and saved-AI snapshots; cards that left a top 10 are unasked save-the-dates (≈1,100 entries) and holiday cards (≈440); a normal card left only on the target queries (and one equal-score swap on 你好).

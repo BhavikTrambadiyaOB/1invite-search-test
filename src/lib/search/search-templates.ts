@@ -44,6 +44,8 @@ const FILTER_GROUPS = [
   'occasionGroup', 'occasion', 'milestone', 'themes', 'assets', 'styles', 'moods', 'colors', 'docType', 'gender', 'language', 'photo', 'price', 'orientation',
 ] as const
 type FilterGroup = (typeof FILTER_GROUPS)[number]
+/** Filter groups whose chosen values must all be on a card (Princess + Unicorn): their counts include the group. */
+const ALL_OF_GROUPS = new Set<FilterGroup>(['themes', 'assets', 'styles', 'colors', 'moods'])
 
 
 /** Collects SQL parameters and returns their $n placeholders. */
@@ -109,13 +111,11 @@ function withoutIgnored(intent: SearchIntent, ignore: string[]): SearchIntent {
 }
 
 /**
- * Chip label of an occasion group. A group named like one of its occasions reads "Wedding Events", so tapping
- * it and then seeing the "Wedding" occasion chip does not look like the same tag twice.
+ * Chip label of an occasion group: its plain name ("Birthday", "Wedding"). After the group is tapped, its occasion
+ * with the same name is not offered again (see the quick tags), so the same tag never shows twice.
  */
-function groupLabel(vocab: Awaited<ReturnType<typeof getVocabulary>>, id: string): string {
-  const group = OCCASION_GROUP_BY_ID.get(id) ?? id
-  const sameName = vocab.terms.some((t) => t.kind === 'occasion' && t.label.toLowerCase() === group.toLowerCase())
-  return sameName ? `${group} Events` : group
+function groupLabel(_vocab: Awaited<ReturnType<typeof getVocabulary>>, id: string): string {
+  return OCCASION_GROUP_BY_ID.get(id) ?? id
 }
 
 /** The applied filters as labelled chips (Birthday, 30th, Dinosaurs, With photo…). */
@@ -468,20 +468,22 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
   }
 
   // ---- User-selected filters ---------------------------------------------
-  // Each group becomes a yes/no column. Results need every group; a group's own counts
-  // ignore that group, so its other options stay visible. Values within a group are OR-ed.
+  // Each group becomes a yes/no column. Results need every group. Design tags (themes, elements, styles, moods,
+  // colors) need every chosen value: Princess + Unicorn keeps cards with both, so each extra tag narrows. Other
+  // groups (occasion, age, gender, language…) are OR-ed, and their own counts ignore that group so its other
+  // options stay visible.
   const selectedOccasions = (filters.occasions ?? []).flatMap((o) => occasionFamily(o))
   const groupOccasions = groupedOccasions.filter((t) => chosenGroups.includes(groupIdOf(t))).map((t) => t.id)
   const filterFlags: Record<FilterGroup, string> = {
     occasionGroup: groupOccasions.length ? `coalesce(${inOccasions(p.add(groupOccasions))}, false)` : 'true',
     occasion: selectedOccasions.length ? `coalesce(${inOccasions(p.add(selectedOccasions))}, false)` : 'true',
-    themes: filters.themes?.length ? `themes && ${p.add(filters.themes)}::text[]` : 'true',
-    styles: filters.styles?.length ? `styles && ${p.add(filters.styles)}::text[]` : 'true',
-    colors: filters.colors?.length ? `colors && ${p.add(filters.colors)}::text[]` : 'true',
+    themes: filters.themes?.length ? `themes @> ${p.add(filters.themes)}::text[]` : 'true',
+    styles: filters.styles?.length ? `styles @> ${p.add(filters.styles)}::text[]` : 'true',
+    colors: filters.colors?.length ? `colors @> ${p.add(filters.colors)}::text[]` : 'true',
     docType: filters.docTypes?.length ? `coalesce(doc_type = any(${p.add(filters.docTypes)}::text[]), false)` : 'true',
     gender: filters.genders?.length ? `coalesce(gender, 'neutral') = any(${p.add(filters.genders)}::text[])` : 'true',
-    assets: filters.assets?.length ? `assets && ${p.add(filters.assets)}::text[]` : 'true',
-    moods: filters.moods?.length ? `moods && ${p.add(filters.moods)}::text[]` : 'true',
+    assets: filters.assets?.length ? `assets @> ${p.add(filters.assets)}::text[]` : 'true',
+    moods: filters.moods?.length ? `moods @> ${p.add(filters.moods)}::text[]` : 'true',
     language: filters.languages?.length ? `languages && ${p.add(filters.languages)}::text[]` : 'true',
     photo: filters.photo ? `has_photo = ${p.add(filters.photo === 'with')}` : 'true',
     milestone: filters.milestones?.length ? `coalesce(milestone = any(${p.add(filters.milestones)}::int[]), false)` : 'true',
@@ -698,7 +700,9 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     -- With an asked occasion, only its cards count: cards added to fill a thin page ("pizza kitty party" has 3
     -- kitty party cards, filled with kids birthdays) never decide the tags.
     -- Quinceañera and Debut cards never decide the tags of a plain "birthday" (they rank after the others too).
-    base as (select * from final where ${occDef ? 'same_occasion' : 'true'} and separate_kind = 0),
+    -- A picked occasion filter replaces the query's occasion here: "opening" (Grand Opening) + Housewarming counts
+    -- the housewarming cards, which the filter already keeps.
+    base as (select * from final where ${occDef && !filters.occasions?.length ? 'same_occasion' : 'true'} and separate_kind = 0),
     best as (select max(tier) mt, max(detail_hits) mh from base),
     top_rows as (select f.* from base f, best b where f.tier = b.mt and f.detail_hits = b.mh),
     -- The cards that match everything asked, when there are enough. Otherwise (three 65th cards, or no card has
@@ -708,7 +712,10 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
       select * from top_rows where (select ok from whole)
       union all
       select * from (
-        select f.* from base f, best b where f.tier = b.mt and not (select ok from whole)
+        select f.* from base f, best b where not (select ok from whole)
+           -- The best tier, unless it is too small to suggest from ("opening" + Corporate Event: 3 cards say
+           -- "opening"): then the first results of every tier.
+           and (f.tier = b.mt or (select count(*) from base where tier = b.mt) < ${RANKING.suggestions.minResults})
          order by ${RANK_ORDER} limit ${RANKING.suggestions.focusFallback}) near
     )
     select
@@ -746,17 +753,17 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
            from scored, unnest(array_remove(array[occasion] || extra_occasions, null)) o
           where ${passes('occasion')} group by o order by c desc) x) as occasions,
       (select coalesce(json_agg(json_build_object('id', v, 'count', c)), '[]') from (
-         select unnest(themes) v, count(*)::int c from scored where ${passes('themes')} group by v order by c desc limit 30) x) as themes,
+         select unnest(themes) v, count(*)::int c from scored where ${passes(ALL_OF_GROUPS.has('themes') ? undefined : 'themes')} group by v order by c desc limit 30) x) as themes,
       (select coalesce(json_agg(json_build_object('id', v, 'count', c)), '[]') from (
-         select unnest(assets) v, count(*)::int c from scored where ${passes('assets')} group by v order by c desc limit 30) x) as assets,
+         select unnest(assets) v, count(*)::int c from scored where ${passes(ALL_OF_GROUPS.has('assets') ? undefined : 'assets')} group by v order by c desc limit 30) x) as assets,
       (select coalesce(json_agg(json_build_object('id', v, 'count', c)), '[]') from (
          select coalesce(gender, 'neutral') v, count(*)::int c from scored where ${passes('gender')} group by v order by c desc) x) as genders,
       (select coalesce(json_agg(json_build_object('id', v, 'count', c)), '[]') from (
-         select unnest(styles) v, count(*)::int c from scored where ${passes('styles')} group by v order by c desc) x) as styles,
+         select unnest(styles) v, count(*)::int c from scored where ${passes(ALL_OF_GROUPS.has('styles') ? undefined : 'styles')} group by v order by c desc) x) as styles,
       (select coalesce(json_agg(json_build_object('id', v, 'count', c)), '[]') from (
-         select unnest(colors) v, count(*)::int c from scored where ${passes('colors')} group by v order by c desc) x) as colors,
+         select unnest(colors) v, count(*)::int c from scored where ${passes(ALL_OF_GROUPS.has('colors') ? undefined : 'colors')} group by v order by c desc) x) as colors,
       (select coalesce(json_agg(json_build_object('id', v, 'count', c)), '[]') from (
-         select unnest(moods) v, count(*)::int c from scored where ${passes('moods')} group by v order by c desc) x) as moods,
+         select unnest(moods) v, count(*)::int c from scored where ${passes(ALL_OF_GROUPS.has('moods') ? undefined : 'moods')} group by v order by c desc) x) as moods,
       (select coalesce(json_agg(json_build_object('id', v, 'count', c)), '[]') from (
          select unnest(languages) v, count(*)::int c from scored where ${passes('language')} group by v order by c desc) x) as languages,
       (select json_build_object('with', count(*) filter (where has_photo), 'without', count(*) filter (where not has_photo))
@@ -832,7 +839,11 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     const formatLabel = intent.format ? FORMAT_BY_ID.get(intent.format)?.label : undefined
     // Inside a chosen group ("Parties"), only its own events: not the other occasions its cards also fit.
     const inGroup = new Set(groupOccasions)
-    const options = (chosenGroups.length ? occasionCounts.filter((o) => inGroup.has(o.id)) : occasionCounts)
+    // The tapped group already is "Birthday": its occasion of the same name would be the same tag again.
+    const groupNames = new Set(chosenGroups.map((g) => groupLabel(vocab, g).toLowerCase()))
+    const options = (chosenGroups.length
+      ? occasionCounts.filter((o) => inGroup.has(o.id) && !groupNames.has(labelFor(vocab, 'occasion', o.id).toLowerCase()))
+      : occasionCounts)
       .slice()
       .sort((a, b) => fitScore(b) - fitScore(a))
     quickTags = options.slice(0, RANKING.maxQuickTags).map((o) => {
@@ -910,15 +921,15 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
           : { group: 'groups' as const, value: g.id, label: groupLabel(vocab, g.id), count: g.count }
       })
   }
+  // Chips go one step at a time: while the occasion is open, only occasion chips (groups, or a tapped group's
+  // events) show; the next steps come from suggestTags once an occasion is chosen.
+  const groupEvents = quickTags
+    .filter((t) => t.count >= (chosenGroups.length ? cfg.minCountInGroup : cfg.minCount))
+    .map((t) => ({ group: 'occasions' as const, value: t.occasion, label: t.label, count: t.count }))
   const suggestedTags: SuggestedTag[] = groupTags.length > 1
-    ? [...groupTags, ...suggested.filter((t) => t.group !== 'occasions').slice(0, cfg.afterOccasionTags)]
-    : quickTags.length
-    ? [
-        ...quickTags
-          .filter((t) => t.count >= (chosenGroups.length ? cfg.minCountInGroup : cfg.minCount))
-          .map((t) => ({ group: 'occasions' as const, value: t.occasion, label: t.label, count: t.count })),
-        ...suggested.filter((t) => t.group !== 'occasions').slice(0, RANKING.suggestions.afterOccasionTags),
-      ]
+    ? groupTags
+    : groupEvents.length >= cfg.minChipsPerStep
+    ? groupEvents
     : suggested
   return {
     searchId: null,
