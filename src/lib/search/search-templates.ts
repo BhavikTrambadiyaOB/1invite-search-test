@@ -9,6 +9,7 @@ import { resolveIntent } from './resolve-intent'
 import { getVocabulary, labelFor, learnedTerms, occasionAncestorsFrom, occasionFamilyFrom, phrasesFor, type VocabKind } from './vocabulary'
 import {
   COLOR_BY_ID,
+  DARK_ALONE_SQL_PATTERN,
   GENDER_BY_ID,
   DOC_TYPE_BY_ID,
   FORMAT_BY_ID,
@@ -384,7 +385,12 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     }
   }
   for (const color of intent.colors) {
-    detail(`(colors @> array[${p.add(color)}]::text[] or search_vector @@ ${tsAny(p, defsPhrases(COLOR_BY_ID.get(color)))})`, true)
+    // "dark" in a card's words is black only alone ("dark theme"): "dark green", "dark red" are shades of those colors.
+    const phrases = defsPhrases(COLOR_BY_ID.get(color))
+    const darkAlone = phrases.includes('dark')
+      ? ` or search_unaccent(coalesce(name, '') || ' ' || coalesce(card_text, '') || ' ' || search_join(color_shades) || ' ' || search_join(tags)) ~* ${p.add(DARK_ALONE_SQL_PATTERN)}`
+      : ''
+    detail(`(colors @> array[${p.add(color)}]::text[] or search_vector @@ ${tsAny(p, phrases.filter((w) => w !== 'dark'))}${darkAlone})`, true)
   }
   // How strongly a card shows the asked colors: points per asked color among its first color tags (the most
   // visible ones, the first counting most), one per asked shade ("fuchsia", "sky blue") in its shades. Only orders cards; never filters.
@@ -681,8 +687,11 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     : '0'
   // "elegant birthday invitation", "classic birthday": a Save the Date or Announcement nobody asked for comes after the
   // invitations that match equally well (the card type rung puts it first when it is asked).
+  // "… birthday invitation": any other card type (a Greeting, a Thank You) comes after the invitations too.
   const unaskedKind = !intent.docType || intent.docType === 'invitation'
-    ? `coalesce(doc_type in ('save_the_date', 'announcement'), false)::int`
+    ? saysInvitation
+      ? `coalesce(doc_type <> 'invitation', false)::int`
+      : `coalesce(doc_type in ('save_the_date', 'announcement'), false)::int`
     : '0'
   const niche = `(${nicheDesign} + ${unaskedKind})`
   const { weights } = RANKING

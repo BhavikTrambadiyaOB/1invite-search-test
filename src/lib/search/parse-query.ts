@@ -3,6 +3,7 @@
  * { occasion: 'wedding_anniversary', milestone: 5 }. Free and instant.
  */
 import {
+  DARK_SHADE_PATTERN,
   INVITATION_TYPOS,
   ASSETS,
   COLORS,
@@ -310,6 +311,8 @@ export function parseQuery(query: string, learned?: LearnedVocabulary): SearchIn
   const languages = matchDefs(C_LANGUAGES, text)
   const docTypes = matchDefs(C_DOC_TYPES, text)
   const formats = matchDefs(C_FORMATS, text)
+  // "dark green", "dark red": the shade of that color, not black as well. "dark" alone ("dark theme") is black.
+  text.value = text.value.replace(new RegExp(`\\b${DARK_SHADE_PATTERN}`, 'g'), (m) => m.replace(/^dark/, ' '))
   const colors = matchDefs(C_COLORS, text)
   // Elements and themes compete together, longest phrase first, so "star wars" (a theme) beats "star"
   // (an element). On equal length, objects win ("butterfly") over broad concepts ("sports", "safari").

@@ -1001,7 +1001,8 @@ export function Explainer() {
                 (Christian baptism cards). Spanish words: “boliche” = bowling, “abejita” = bee, “vino”, “bordo” =
                 burgundy, “plateado” = silver, “verde olivo” = olive green.
                 Shade words (“fuchsia”, “sky blue”, “mauve”) are kept to match the shade, and common misspellings
-                (“fucsia”, “rosegold”) are known.
+                (“fucsia”, “rosegold”) are known. “dark” alone (“birthday dark theme”) means black; before a color
+                (“dark green”, “dark red”) it is only that color’s shade, in the search and in a card’s words.
               </li>
               <li>
                 “free” (or “pro”) in the search never hides templates. With the price setting on, matching cards come
@@ -1562,8 +1563,10 @@ export function Explainer() {
                 does not want (“no year”, “not so simple”), a joint card it does not want (“not twins”) and other words
                 in the query. Then niche designs go after the rest unless the query asks for them: Zodiac cards,
                 holiday designs (a Christmas, Halloween, Easter or Valentine’s birthday) and a Save the Date or
-                Announcement nobody asked for. “birthday decorations” no longer opens with Christmas decorating cards,
-                and “elegant birthday invitation” no longer opens with a save-the-date.
+                Announcement nobody asked for. When the search says “invitation”, every other card type (a Greeting
+                too) goes after the invitations. “birthday decorations” no longer opens with Christmas decorating
+                cards, “elegant birthday invitation” no longer opens with a save-the-date, and “minimalist birthday
+                invitation” no longer shows greetings in the first rows.
               </p>
             </div>
           </div>

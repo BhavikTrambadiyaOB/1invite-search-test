@@ -869,6 +869,24 @@ export const COLORS: SimpleDef[] = [
   { id: 'multicolor', label: 'Multicolor', phrases: ['rainbow', 'multicolor', 'multicolour', 'colorful', 'colourful'] },
 ]
 
+/**
+ * "dark" alone ("dark theme", "birthday dark") means black; before a color ("dark green", "dark red", "dark wood
+ * brown", one word between at most) it only says the shade of that color. Single color words, for both the query
+ * and the card text.
+ */
+export const DARK_SHADE_COLOR_WORDS = [...new Set(
+  // The color word of a phrase is its last ("sky blue", "hot pink", "rose gold"); the first only qualifies it.
+  COLORS.flatMap((c) => [c.id.replace(/_/g, ' '), ...c.phrases]).map((w) => w.split(' ').at(-1)!).filter((w) => w.length > 2 && w !== 'dark'),
+)]
+/**
+ * "dark" followed by a color word, one other word between at most: the color's shade, not black. "dark and gold"
+ * is two colors, so and / or / with never stand between.
+ */
+export const DARK_SHADE_PATTERN = `dark\\s+(?:(?!(?:and|or|with)\\s)[a-z]+\\s+)?(?:${DARK_SHADE_COLOR_WORDS.join('|')})s?\\b`
+/** Postgres form (\\m, \\M word edges): "dark" that is not a shade, for matching card text as black. */
+export const DARK_ALONE_SQL_PATTERN =
+  `\\mdark\\M(?!\\s+(?:(?!(?:and|or|with)\\s)[a-z]+\\s+)?(?:${DARK_SHADE_COLOR_WORDS.join('|')})s?\\M)`
+
 export const FORMAT_BY_ID = new Map(FORMATS.map((d) => [d.id, d]))
 export const DOC_TYPE_BY_ID = new Map(DOC_TYPES.map((d) => [d.id, d]))
 export const THEME_BY_ID = new Map(THEMES.map((d) => [d.id, d]))

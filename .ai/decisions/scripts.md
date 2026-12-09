@@ -5,6 +5,11 @@ paths:
 
 # Scripts decisions
 
+## 2026-12-09 · Teddy bear element added to two Teddy Bear cards
+- **Why:** Tester feedback on "teddy bear first birthday invitation": a strawberry card and a football announcement ranked above two cards named "Teddy Bear … First Birthday" that were tagged only bear. A ranking change by name was measured (467 queries changed) and rejected; the user approved the tag fix.
+- **What:** Templates 69730 and 69736: assets were {bear,greenery,party_hat,heart} and {bear,party_hat,gift,balloon,bow}; teddy_bear added after bear (ELEMENT_FIXES in fix-search-data.ts, run with --only=elements). They now rank #5 and #7.
+- **Files:** `scripts/fix-search-data.ts`
+
 ## 2026-11-20 · Gender check ignores sample names
 - **Why:** Second gender dry run: two cards were called girl because of the sample name "Sophia" or its pink lettering.
 - **What:** The prompt names the catalog sample names (Arieta, Sophia, Sue, Richard, Joseph, John; about 1,700 birthday cards), says name lettering color and pop-culture titles do not decide, and the printed text sent to the model has those names replaced by [NAME]. Third dry run: both name mistakes fixed; girl answers look right; boy answers come from themes alone (dinosaur, soccer, golf, Pokémon).

@@ -142,7 +142,6 @@ export async function suggestTags({
     docTypes: filters.docTypes?.length ?? 0,
   }
 
-  // Few results ("teen birthday coraline", "birthday voucher"): a chip of 3 cards is still a real choice.
   // A chip must leave enough cards for the next chips (minResults), so tapping it never ends in a row with no tags
   // ("Sweet 16" + Boy: 3 cards). Few results ("teen birthday coraline"): a chip of 3 cards is still a real choice.
   const minCount = total <= cfg.focusFallback ? cfg.minCountSmall : Math.max(cfg.minCount, cfg.minResults)
@@ -164,6 +163,14 @@ export async function suggestTags({
       ? ['genders' as const]
       : []),
   ])
+  // A design tag named like an asked occasion repeats the query ("sleepover birthday party": no Sleepover theme).
+  const wordsOf = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((w) => w.replace(/s$/, ''))
+  const occasionWords = new Set(
+    [intent.occasion, ...intent.alsoOccasions, ...(filters.occasions ?? [])]
+      .flatMap((o) => (o ? wordsOf(vocab.byKind.occasion.get(o)?.label ?? o) : [])),
+  )
+  const repeatsOccasion = (group: TagGroup, label: string) =>
+    group !== 'occasions' && group !== 'milestones' && wordsOf(label).length > 0 && wordsOf(label).every((w) => occasionWords.has(w))
   const candidates: Candidate[] = []
   const maxFit = Math.max(0, ...facets.occasion.map((o) => o.fit ?? 0))
   const consider = (
@@ -178,7 +185,7 @@ export async function suggestTags({
     const { weight } = cfg.groups[group]
     for (const v of values) {
       const key = `${group}:${v.id}`
-      if (taken.has(key) || skip.has(key)) continue
+      if (taken.has(key) || skip.has(key) || repeatsOccasion(group, label(v))) continue
       const share = v.count / of
       if (v.count < minCount || share < cfg.minShare || share > cfg.maxShare) continue
       const catalogShare = Math.max(counts.get(key) ?? v.count, 1) / catalogTotal

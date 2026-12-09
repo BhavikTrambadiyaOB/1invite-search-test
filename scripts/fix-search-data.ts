@@ -3,6 +3,7 @@
  *
  *   npm run search:fix-data              dry run: counts and examples
  *   npm run search:fix-data -- --apply   write the changes
+ *   npm run search:fix-data -- --apply --only=elements   one step only (occasions, audience, languages, cache, elements)
  *
  * 1. Occasions: parents for learned occasions (LEARNED_OCCASION_PARENTS) and merges of tiny duplicates
  *    (LEARNED_OCCASION_MERGES), both from taxonomy.ts.
@@ -10,6 +11,7 @@
  * 3. Languages: Tamil, Telugu, Bengali, Punjabi, Gujarati, Marathi, Arabic and Zulu read from the card's script
  *    and words, instead of "Other" or "Hindi". No AI.
  * 4. Cached AI readings of queries that name a changed language or occasion are cleared.
+ * 5. Elements the AI missed on cards whose name states them (ELEMENT_FIXES): added, never removed.
  *
  * Changed templates get new embeddings with `npm run search:embed` (only changed text is re-embedded).
  */
@@ -28,6 +30,8 @@ import {
 } from '@/lib/search/taxonomy'
 
 const apply = process.argv.includes('--apply')
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice('--only='.length)
+const run = (step: string) => !only || only === step
 /** Fewer words than this in another script, on an English card, is a blessing line, not a language. */
 const BLESSING_WORDS = 10
 const log = (...args: unknown[]) => console.log(...args)
@@ -152,12 +156,46 @@ async function queryCache() {
   if (apply) await db.query(`update search_query_cache set intent = null where intent is not null and normalized_query ~ $1`, [pattern])
 }
 
+/**
+ * Cards whose name states an element their element tags miss. "Teddy Bear … First Birthday" cards tagged only
+ * Bear ranked after a strawberry card with a small teddy bear (tester feedback, 9 Dec 2026).
+ */
+const ELEMENT_FIXES: { id: number; add: string[] }[] = [
+  { id: 69730, add: ['teddy_bear'] },
+  { id: 69736, add: ['teddy_bear'] },
+]
+
+async function elements() {
+  let changed = 0
+  for (const { id, add } of ELEMENT_FIXES) {
+    const { rows } = await db.query<{ assets: string[] }>(`select assets from template_search where template_id = $1`, [id])
+    if (!rows[0]) { log(`  skip element fix: template ${id} not found`); continue }
+    const missing = add.filter((a) => !rows[0].assets.includes(a))
+    if (missing.length === 0) continue
+    changed++
+    log(`  ${id}: + ${missing.join(', ')}`)
+    // Added right after the element it refines ("bear"), or first, so it counts as a main element.
+    if (apply) {
+      await db.query(
+        `update template_search set assets = (
+           select array_agg(a order by ord) from (
+             select a, ord from unnest(assets) with ordinality u(a, ord)
+             union all select m, coalesce(array_position(assets, 'bear'), 0) + 0.5 from unnest($2::text[]) m
+           ) x) where template_id = $1`,
+        [id, missing],
+      )
+    }
+  }
+  log(`elements: ${changed} templates fixed`)
+}
+
 async function main() {
   log(apply ? 'Applying changes' : 'Dry run (add --apply to write)')
-  await occasions()
-  await audience()
-  await languages()
-  await queryCache()
+  if (run('occasions')) await occasions()
+  if (run('audience')) await audience()
+  if (run('languages')) await languages()
+  if (run('cache')) await queryCache()
+  if (run('elements')) await elements()
 }
 
 main()

@@ -7,6 +7,21 @@ paths:
 
 # Src Lib Search decisions
 
+## 2026-12-09 · Other card types after invitations when the query says invitation
+- **Why:** Tester feedback: "minimalist birthday invitation" showed birthday greetings among the first results (#15, #17).
+- **What:** When the query says invitation (and asks no other card type), Greeting and every other non-Invitation card ranks after equally good invitations (niche rung). Before, only Save the Date and Announcement did. Measured: 30 queries reordered, none lost results.
+- **Files:** `src/lib/search/search-templates.ts`, `src/components/search/how-it-works/explainer.tsx`
+
+## 2026-12-09 · "dark" counts as black only alone
+- **Why:** Tester feedback on "Black wedding invitation with red roses": cards with only "dark red" / "dark green" shades and no black counted as black and ranked #7-#10. The user asked: dark followed by a color is that color, dark alone ("birthday in dark theme") is black.
+- **What:** Query: "dark green birthday" asks for green only (was green + black); "dark theme", "dark and gold" still ask for black. Cards: the word "dark" matches black only when no color word follows. The wedding search now shows 8 black-and-red cards first.
+- **Files:** `src/lib/search/taxonomy.ts`, `src/lib/search/parse-query.ts`, `src/lib/search/search-templates.ts`
+
+## 2026-12-09 · No design chip named like the asked occasion
+- **Why:** Tester feedback: "sleepover birthday party invitation" offered a Sleepover theme chip, repeating the query.
+- **What:** A theme, element, style, mood or color chip whose every word is in the name of an asked or ticked occasion is not offered.
+- **Files:** `src/lib/search/suggest-tags.ts`
+
 ## 2026-12-09 · No chips that repeat the query or lead to an empty row
 - **Why:** Tester feedback: "birthday save the date" offered Save the Date and "quinceañera birthday invitation" offered Quinceañera, repeating the query; after "Sweet 16 birthday invitation", tapping Boy (3 cards), Neon & Glow, Fairy & Magic, Tropical or Garden & Nature left no further tags.
 - **What:** The asked card type / second occasion chip is gone. Outside small searches a chip needs 8 cards (minResults), so its tap still leaves enough cards for more tags; the Boy/Girl partner needs the same. Searches with 40 results or fewer keep the 3-card minimum.
