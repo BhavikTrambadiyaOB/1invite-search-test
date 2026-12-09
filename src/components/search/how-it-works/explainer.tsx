@@ -1719,11 +1719,11 @@ export function Explainer() {
             Birthday or Sweet 16.
           </li>
           <li>
-            A card type or second occasion the search names comes first as a chip, because the search only ranks it:
-            “birthday reminder” offers Save the Date (37), “birthday thank you invitation” offers Thank You (2).
-            Invitation is never offered, since nearly every card is one.
+            A card type or second occasion the search names (“birthday save the date”, “quinceañera birthday”) is never
+            offered back as a chip: it repeats what was typed, and those cards already come first. Invitation is never
+            offered, since nearly every card is one.
           </li>
-          <li>With 40 results or fewer, a chip needs 3 cards instead of 5, so a small search still gets choices.</li>
+          <li>With 40 results or fewer, a chip needs 3 cards instead of 8, so a small search still gets choices.</li>
           <li>
             Wedding and anniversary searches get no Boy / Girl chips: a couple&rsquo;s card has no boy or girl choice.
           </li>
@@ -1920,7 +1920,9 @@ export function Explainer() {
               Narrows usefully
             </h4>
             <p>
-              Keeps at least <b>5</b> templates and <b>2%</b> of results, but not more than <b>85%</b>.
+              Keeps at least <b>8</b> templates (so the next row still has tags; 3 when there are 40 results or
+              fewer) and <b>2%</b> of results, but not more than <b>85%</b>. Boy and Girl both need that many, or
+              neither shows.
             </p>
           </div>
           <div className={c('card')}>

@@ -7,6 +7,11 @@ paths:
 
 # Src Lib Search decisions
 
+## 2026-12-09 · No chips that repeat the query or lead to an empty row
+- **Why:** Tester feedback: "birthday save the date" offered Save the Date and "quinceañera birthday invitation" offered Quinceañera, repeating the query; after "Sweet 16 birthday invitation", tapping Boy (3 cards), Neon & Glow, Fairy & Magic, Tropical or Garden & Nature left no further tags.
+- **What:** The asked card type / second occasion chip is gone. Outside small searches a chip needs 8 cards (minResults), so its tap still leaves enough cards for more tags; the Boy/Girl partner needs the same. Searches with 40 results or fewer keep the 3-card minimum.
+- **Files:** `src/lib/search/suggest-tags.ts`, `src/components/search/how-it-works/explainer.tsx`
+
 ## 2026-12-08 · Short chip steps are followed by the next step
 - **Why:** The user found too few tags for "birthday" and a ticked Birthday: only First Birthday, Kids Birthday and Sweet 16 showed (3 chips), and asked for more tags.
 - **What:** The first open step is followed by the next open step until the row has 10 chips: "birthday" (typed or ticked) shows First Birthday, Kids Birthday, Sweet 16, then Girl, Boy and ages. A tapped group's events are followed the same way. Queries with no occasion still show occasion groups only.

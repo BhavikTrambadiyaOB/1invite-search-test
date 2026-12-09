@@ -45,7 +45,7 @@ const LINES: { verb: string; color: string; text: string }[] = [
   {
     verb: 'Suggest',
     color: 'var(--p4)',
-    text: 'Chips are counted from the best matches; a good chip keeps 2–85% of them and was not asked already.',
+    text: 'Chips are counted from the best matches; a good chip keeps 8+ cards and 2–85% of them, and was not asked already.',
   },
   {
     verb: 'Improve',

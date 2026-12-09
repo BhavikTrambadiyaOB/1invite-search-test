@@ -143,7 +143,9 @@ export async function suggestTags({
   }
 
   // Few results ("teen birthday coraline", "birthday voucher"): a chip of 3 cards is still a real choice.
-  const minCount = total <= cfg.focusFallback ? cfg.minCountSmall : cfg.minCount
+  // A chip must leave enough cards for the next chips (minResults), so tapping it never ends in a row with no tags
+  // ("Sweet 16" + Boy: 3 cards). Few results ("teen birthday coraline"): a chip of 3 cards is still a real choice.
+  const minCount = total <= cfg.focusFallback ? cfg.minCountSmall : Math.max(cfg.minCount, cfg.minResults)
   // A 35th or "adult" birthday is for men and women, not boys and girls (same tags, other words).
   const adult = (askedAge ?? 0) >= cfg.adultAge || intent.audience === 'adults' || intent.audience === 'seniors'
   const genderLabel = (v: FacetValue) => (adult ? (v.id === 'girl' ? 'Women' : 'Men') : v.label)
@@ -219,54 +221,26 @@ export async function suggestTags({
 
   // A ticked occasion answers the occasion step like a typed one: its kinds, if any, are the open step.
   const chosenGroups = new Set((Object.keys(chosenIn) as TagGroup[]).filter((g) => chosenIn[g] > 0 && g !== 'occasions'))
-  return withAskedChips(
-    pick(candidates, cfg.max, (chips) => pairGenders(chips, genders, genderLabel, cfg.max), chosenGroups),
-    askedChips(intent, filters, results),
-    cfg.max,
-  )
-}
-
-/**
- * "birthday reminder" (Save the Date), "birthday thank you invitation" (Thank You): a card type or second occasion
- * the query names only ranks its cards first. Its chip keeps only those cards, so it is offered first, whatever
- * its share, when a few cards have it and it narrows the results.
- */
-function askedChips(intent: SearchIntent, filters: SearchFilters, results?: { facets: SearchResponse['facets']; total: number }): SuggestedTag[] {
-  if (!results) return []
-  const min = RANKING.suggestions.minCountInGroup
-  const narrows = (v: FacetValue | undefined): v is FacetValue => !!v && v.count >= min && v.count < results.total
-  const out: SuggestedTag[] = []
-  // Invitation is what nearly every card is: as a chip it says nothing.
-  const docType = intent.docType && intent.docType !== 'invitation' && !filters.docTypes?.length
-    ? results.facets.docType.find((d) => d.id === intent.docType)
-    : undefined
-  if (narrows(docType)) out.push({ group: 'docTypes', value: docType.id, label: docType.label, count: docType.count })
-  if (!filters.occasions?.length) {
-    for (const id of intent.alsoOccasions) {
-      const v = results.facets.occasion.find((o) => o.id === id)
-      if (narrows(v)) out.push({ group: 'occasions', value: v.id, label: v.label, count: v.count })
-    }
-  }
-  return out
-}
-
-/** The asked chips first; the last other chips make room for them. */
-function withAskedChips(chosen: SuggestedTag[], asked: SuggestedTag[], max: number): SuggestedTag[] {
-  if (asked.length === 0) return chosen
-  const out = [...asked, ...chosen.filter((t) => !asked.some((a) => a.group === t.group && a.value === t.value))]
-  // Boy and Girl stay a pair: drop other chips from the end.
-  while (out.length > max) out.splice(out.findLastIndex((t) => t.group !== 'genders'), 1)
-  return out
+  // A card type or second occasion the query names ("birthday save the date", "quinceañera birthday") is never
+  // offered back as a chip: it repeats what the person typed (the query already ranks those cards first).
+  return pick(candidates, cfg.max, (chips) => pairGenders(chips, genders, genderLabel, cfg.max, minCount), chosenGroups)
 }
 
 /**
  * Boy and Girl come as a pair or not at all: "Girl" alone reads as if there were no boy cards. The partner is
- * added (in place of the last chip when the row is full) when it has a few cards (minCountInGroup).
+ * added (in place of the last chip when the row is full) when it has as many cards as any chip needs (minCount).
  */
-function pairGenders(chosen: SuggestedTag[], genders: FacetValue[], label: (v: FacetValue) => string, max: number): SuggestedTag[] {
+function pairGenders(
+  chosen: SuggestedTag[],
+  genders: FacetValue[],
+  label: (v: FacetValue) => string,
+  max: number,
+  minCount: number,
+): SuggestedTag[] {
   const shown = chosen.filter((t) => t.group === 'genders')
   if (shown.length !== 1) return chosen
-  const partner = genders.find((g) => g.id !== shown[0].value && g.count >= RANKING.suggestions.minCountInGroup)
+  // The partner needs as many cards as any chip: "Boy 3" next to "Girl 85" would end in a row with no tags.
+  const partner = genders.find((g) => g.id !== shown[0].value && g.count >= minCount)
   if (!partner) return chosen.filter((t) => t.group !== 'genders')
   const tag: SuggestedTag = { group: 'genders', value: partner.id, label: label(partner), count: partner.count }
   const at = chosen.indexOf(shown[0]) + 1

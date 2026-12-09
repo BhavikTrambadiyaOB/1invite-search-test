@@ -122,7 +122,7 @@ const RECAPS: Record<number, string[]> = {
   4: [
     'Chips show the first open step and the next one: occasion → age and who → theme → element → style → color → format; asked steps are skipped.',
     'They are counted from the best matches only, not from every result.',
-    'A good chip keeps 2–85% of them, is special to this search, and was not asked already.',
+    'A good chip keeps 8+ cards and 2–85% of them, is special to this search, and was not asked already.',
   ],
   5: [
     '1,562 real searches are replayed after each change, live vs new.',
