@@ -169,7 +169,7 @@ async function bestSimilarity(qvec: string): Promise<number | null> {
  * filtered search that finds nothing stays empty: that is a real answer.
  */
 /** The sorting ladder (see .ai/rules): results, and the near results tag suggestions fall back to. */
-const RANK_ORDER = `selection_hits desc, subject_first desc, tier desc, separate_kind asc, kind_match desc, subject_hits desc, subject_tags desc, subject_lead desc,
+const RANK_ORDER = `selection_hits desc, strict_match desc, relaxed_subject desc, subject_first desc, tier desc, separate_kind asc, kind_match desc, subject_hits desc, subject_tags desc, subject_lead desc,
   design_hits desc, color_strength desc, price_match desc, milestone_state desc, milestone_distance asc, age_tie asc,
   other_hits desc, niche asc, banded_score desc, score desc, created_at desc, template_id`
 
@@ -328,12 +328,14 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
   // then other 9th cards.
   const designDetails: string[] = []
   const requestedChecks: string[] = []
+  // Without an anchor the details filter; collected here so a thin result can be topped up (see looseWhere).
+  const looseChecks: string[] = []
   const detail = (condition: string, design = false) => {
     requestedChecks.push(condition)
     if (anchored) {
       details.push(condition)
       if (design) designDetails.push(condition)
-    } else where.push(condition)
+    } else looseChecks.push(condition)
   }
   if (occDef && weakOccasion) details.push(`(${inOccasions(p.add(occasionFamily(occDef.id)))} or search_vector @@ ${tsAny(p, occDef.phrases)})`)
 
@@ -346,7 +348,7 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
       details.push(milestoneMatch)
       milestoneDetail = milestoneMatch
     }
-    else where.push(`(milestone is null or milestone = ${p.add(intent.milestone)})`)
+    else looseChecks.push(`(milestone is null or milestone = ${p.add(intent.milestone)})`)
   }
 
   const themeOrAsset: string[] = []
@@ -491,15 +493,62 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     }
   }
 
-  // Free-text query the rules could not map: require a text or fuzzy name match.
+  // "1st spiderman" (no occasion): the details filter, and only one card has Spider-Man with no other printed age.
+  // A page that thin looks like a weak search, so with fewer than RANKING.thinResults strict matches the asked
+  // theme or element alone (any printed age), or a design close in meaning, tops it up, after every strict match.
+  let strictMatch = looseChecks.length ? `(${looseChecks.map((c) => `coalesce(${c}, false)`).join(' and ')})` : 'true'
+  const anyAsked = themeOrAsset.length ? `(${themeOrAsset.join(' or ')})` : null
+  // Only 22 cards have Spider-Man: the theme most of them share (Superhero) is the next closest design.
+  // (Unqualified columns inside these subqueries are the subquery's own template rows.)
+  const relatedTheme = anyAsked && looseChecks.length
+    ? `(themes @> array[(select mode() within group (order by th) from template_search rt, unnest(rt.themes) th where ${anyAsked})]::text[])`
+    : null
+  const embedded = await hasEmbeddingColumn()
+  /**
+   * "More like this": the designs nearest by embedding to the cards that match ("rio": 1 Rio card → parrots,
+   * jungle birds; "bluey": 10 Bluey cards → other cartoon dogs and kids designs). Null when no card matches, so a
+   * search that finds nothing never fills its page with unrelated designs.
+   */
+  const nearTo = (example: string) => {
+    const centre = `(select avg(embedding) from template_search ex where embedding is not null and coalesce(${example}, false))`
+    return { similarity: `(1 - (embedding <=> ${centre}))`, ok: `(embedding is not null and ${centre} is not null)` }
+  }
+  let near: { similarity: string; ok: string } | null = null
+  // Free-text query the rules could not map: its words must match too (below), together with these details.
   const keywordOnly = !structured && keywords.length > 0
+  const keywordFill = keywordOnly && embedded
+  const relaxedChecks = keywordFill ? [] : [anyAsked, relatedTheme, meaning?.isMatch].filter((c): c is string => !!c)
+  if (looseChecks.length && embedded && !keywordFill) near = nearTo(anyAsked ?? strictMatch)
+  const topUp = !keywordFill && looseChecks.length > 0 && (relaxedChecks.length > 0 || !!near)
+  if (looseChecks.length && !keywordFill) {
+    where.push(topUp ? `(${[strictMatch, ...relaxedChecks, ...(near ? [near.ok] : [])].join(' or ')})` : strictMatch)
+  }
+  // Among the top-up cards: the asked theme or element (2), then its usual theme (1), then the nearest designs.
+  const relaxedSubject = topUp && anyAsked
+    ? `(case when coalesce(${anyAsked}, false) then 2 when coalesce(${relatedTheme}, false) then 1 else 0 end)`
+    : '0'
+
+  // Free-text query the rules could not map: require a text or fuzzy name match.
+  let keywordTopUp = false
   if (keywordOnly) {
     const kw = p.add(keywords.join(' '))
     // Or close in meaning to this query's best match ("farewell for a colleague" → office farewell luncheon).
     const semanticMatch = meaning ? ` or ${meaning.isMatch}` : ''
     const synonyms = concepts.filter((c) => c.length > 1).map((forms) => ` or search_vector @@ ${tsAny(p, forms)}`).join('')
-    where.push(`(search_vector @@ to_tsquery('english', search_unaccent(${p.add(orTsQuery(keywords))})) or word_similarity(${kw}, lower(name)) > 0.5${synonyms}${semanticMatch})`)
+    const keywordMatch = `(search_vector @@ to_tsquery('english', search_unaccent(${p.add(orTsQuery(keywords))})) or word_similarity(${kw}, lower(name)) > 0.5${synonyms}${semanticMatch})`
+    if (keywordFill) {
+      // "rio": 1 card says Rio, and the query is too short to embed well (best match 0.35): the cards the words
+      // found are the best example of what was meant, and the designs nearest to them fill a thin page.
+      // "70 th birth": the age ("70th") and the words both belong to a real match.
+      const allOf = [...looseChecks, keywordMatch]
+      strictMatch = `(${allOf.map((c) => `coalesce(${c}, false)`).join(' and ')})`
+      keywordTopUp = true
+      near = nearTo(strictMatch)
+      where.push(`(${strictMatch} or ${near.ok})`)
+    } else where.push(keywordMatch)
   }
+  // A thin page is filled to about RANKING.thinResults: matches, then theme / usual theme, then nearest designs.
+  const fillThin = topUp || keywordTopUp
 
   // ---- User-selected filters ---------------------------------------------
   // Each group becomes a yes/no column. Results need every group. Design tags (themes, elements, styles, moods,
@@ -730,6 +779,8 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
              gender, themes, assets, styles, colors, doc_type, format, moods, extra_occasions, languages, has_photo,
              ${relevance} as relevance, ${freshness} as freshness, quality_score as quality,
              ${milestoneBonus} + ${alsoBonus} + ${greetingBonus} as milestone_bonus, ${textRank} as text_rank, ${tierRank} as tier, ${subjectFirst} as subject_first,
+             ${strictMatch} as strict_match, ${relaxedSubject} as relaxed_subject,
+             ${near ? `row_number() over (order by ${strictMatch} desc, ${relaxedSubject} desc, ${near.similarity} desc nulls last)` : '0'} as near_rank,
              ${siblingSubject ? `coalesce(${siblingSubject}, false)` : 'false'} as sibling_subject,
              ${detailHits} as detail_hits,
              ${separateKind} as separate_kind, ${kindMatch} as kind_match, ${subjectHits} as subject_hits, ${subjectTagHits} as subject_tags, ${subjectLead} as subject_lead,
@@ -743,15 +794,21 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     ),
     scored as (
       select *, ${weights.relevance} * relevance + ${weights.freshness} * freshness + ${weights.quality} * quality + milestone_bonus as score
-        from matched where relevance >= ${RANKING.minRelevance}
+        -- Top-up cards with the asked theme's usual theme score low on the words, but they are the closest designs left.
+        from matched where (relevance >= ${RANKING.minRelevance} or (not strict_match and ${near ? 'true' : 'relaxed_subject = 1'}))
          and (on_occasion or (select count(*) from matched where on_occasion and relevance >= ${RANKING.minRelevance}) < ${RANKING.thinOccasionResults})
+         and (strict_match or (select count(*) from matched where strict_match and relevance >= ${RANKING.minRelevance}) < ${RANKING.thinResults})
+         -- A thin keyword search takes only the nearest designs, enough to fill about RANKING.thinResults.
+         and (strict_match or ${near ? `near_rank <= ${RANKING.thinResults}` : 'true'})
+         -- Filling needs a real match to fill after: a search that finds nothing stays empty (or shows the browse list).
+         and (strict_match or exists (select 1 from matched where strict_match and relevance >= ${RANKING.minRelevance}))
     ),
     -- Inside a tier, cards whose match (relevance + bonuses) is within one band of the tier's best count as
     -- equally relevant, so newer and better designs lead among them. Weaker matches keep the normal score.
     final as (
       select *, least(${weights.relevance} * relevance + milestone_bonus,
                       max(${weights.relevance} * relevance + milestone_bonus)
-                        over (partition by selection_hits, subject_first, tier, separate_kind, kind_match, subject_hits, subject_tags, subject_lead, design_hits, color_strength, price_match, milestone_state, other_hits) - ${RANKING.relevanceBand})
+                        over (partition by selection_hits, strict_match, relaxed_subject, subject_first, tier, separate_kind, kind_match, subject_hits, subject_tags, subject_lead, design_hits, color_strength, price_match, milestone_state, other_hits) - ${RANKING.relevanceBand})
                 + ${weights.freshness} * freshness + ${weights.quality} * quality as banded_score
         from scored where ${passes()}
     ),
@@ -764,7 +821,9 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     -- the housewarming cards, which the filter already keeps.
     -- "1st birthday spiderman": the Spider-Man cards of other birthday kinds decide the tags (see subject_first).
     base as (select * from final where ${occDef && !filters.occasions?.length ? (siblingSubject ? '(same_occasion or sibling_subject)' : 'same_occasion') : 'true'} and separate_kind = 0
-      ${siblingSubject ? `and (subject_first = 1 or (select count(*) from final where subject_first = 1) < ${RANKING.suggestions.minResults})` : ''}),
+      ${siblingSubject ? `and (subject_first = 1 or (select count(*) from final where subject_first = 1) < ${RANKING.suggestions.minResults})` : ''}
+      ${fillThin ? `and (strict_match or (select count(*) from final where strict_match) < ${RANKING.suggestions.minResults})` : ''}
+      ${topUp && anyAsked ? `and (strict_match or relaxed_subject = 2 or (select count(*) from final where strict_match or relaxed_subject = 2) < ${RANKING.suggestions.minResults})` : ''}),
     best as (select max(tier) mt, max(detail_hits) mh from base),
     top_rows as (select f.* from base f, best b where f.tier = b.mt and f.detail_hits = b.mh),
     -- The cards that match everything asked, when there are enough. Otherwise (three 65th cards, or no card has
@@ -783,7 +842,7 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     select
       (select count(*) from final)::int as total,
       (select count(*) from focus)::int as focus_total,
-      (select count(*) from final where tier = ${occDef && !weakOccasion ? 2 : 0} and detail_hits = ${detailChecks.length})::int as exact_total,
+      (select count(*) from final where tier = ${occDef && !weakOccasion ? 2 : 0} and detail_hits = ${detailChecks.length} and strict_match)::int as exact_total,
       (select count(*) from final where ${directOccasionCheck} and requested_hits = ${requestedChecks.length})::int as direct_count,
       (select count(*) from final where same_occasion and ${requestedChecks.length > 0 ? 'requested_hits = 0' : 'false'})::int as occasion_only_count,
       (select coalesce(json_agg(json_build_object('g', g, 'id', v, 'count', c, 'fit', fit)), '[]') from (

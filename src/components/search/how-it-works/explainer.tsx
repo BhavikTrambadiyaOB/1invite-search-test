@@ -1100,6 +1100,14 @@ export function Explainer() {
                 If that occasion has fewer than <b>24</b> templates, the page is topped up with its parent occasion and
                 templates close in meaning, placed after the real matches.
               </p>
+              <p className={c('eg')}>
+                Without an occasion the asked details (or the typed words) filter. With fewer than <b>40</b> such
+                matches, the page is filled to about 40 after them: cards with the asked theme or element at any printed
+                age, then cards of the theme those usually share, then the designs nearest by embedding to the matching
+                cards (“more like this”). “1st spiderman” had 1 card; now 37 (Spider-Man 3rd, 4th, 5th…, then other
+                Superhero cards). “rio” had 1; now 40 (the Rio card, then jungle, parrot and safari designs). A search
+                with no real match is not filled: it stays empty or shows the browse list.
+              </p>
             </div>
           </div>
           <div className={c('rung')}>

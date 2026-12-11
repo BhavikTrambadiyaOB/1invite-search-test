@@ -7,6 +7,21 @@ paths:
 
 # Src Lib Search decisions
 
+## 2026-12-11 · Keyword fill keeps the asked age with the words
+- **Why:** Snapshot check of the embedding fill: "70 th birth" and "1st bi" counted every card with the word as exact (345 → 2,661), because the age filter was replaced by the keyword match.
+- **What:** For a keyword search the real match is the details (age) and the words together; only cards failing that are fill. Re-measured on 2,767 saved queries: 121 winners (e.g. "xv invitation" 1 → 40, "bluey" 10 → 40, "curious george, party" 5 → 40), 0 to review, exact counts unchanged. Junk inputs with one weak match ("../../etc/passwd", "NaN") now also show about 40.
+- **Files:** `src/lib/search/search-templates.ts`, `src/components/search/how-it-works/explainer.tsx`
+
+## 2026-12-11 · Thin searches filled with the nearest designs by embedding
+- **Why:** User report: "rio" showed 1 template; the user asked to use the vector results to give more. The query alone embeds weakly (best match 0.35, under minBest), so query meaning was off.
+- **What:** The fill now also uses embeddings: the designs nearest to the average embedding of the cards that matched fill the page to about 40 (near_rank <= RANKING.thinResults), for keyword searches ("rio": 1 → 40, jungle/parrot/safari kids cards) and detail searches ("bluey": 10 → 40). Needs one real match, so "coraline" keeps the browse list. "1st spiderman" is now capped at about 40 (37) instead of 79.
+- **Files:** `src/lib/search/search-templates.ts`
+
+## 2026-12-11 · Thin searches without an occasion are topped up to about 40
+- **Why:** User report: "1st spiderman" showed 1 template (a Spider-Man baby shower). The user wants about 40 relevant templates, so search never looks weak: without an occasion, "1st" kept only cards with no or a 1st printed age, and no Spider-Man card is a 1st.
+- **What:** RANKING.thinResults = 40. Fewer strict matches than that and the page is topped up after them: asked theme or element at any age (relaxed_subject 2), the theme those cards usually share, e.g. Superhero (1), designs close in meaning (0). "1st spiderman": 1 → 79 (1 strict, Spider-Man cards, Superhero cards, spider designs). Measured on 2,767 saved queries: 21 winners (e.g. "spiderman invite" 13 → 73, "birth day at water park" 31 → 278), 0 to review, nothing lost, exact counts unchanged.
+- **Files:** `src/lib/search/search-templates.ts`, `src/lib/search/ranking.ts`, `src/components/search/how-it-works/explainer.tsx`
+
 ## 2026-12-11 · First Birthday and Sweet 16 searches include other birthday kinds with the asked theme
 - **Why:** User report: "1st birthday spiderman" showed no Spider-Man card (Boss Baby, Monster Inc… first) while "birthday spiderman" showed many. Every Spider-Man card is a Kids Birthday (3rd-11th), and First Birthday only let in its own and its parent (Birthday) cards.
 - **What:** With an asked theme or element, First Birthday / Sweet 16 searches also take Kids Birthday and plain Birthday cards that have it (not Quinceañera / Debut). Cards with the subject rank first (new subject_first rung), nearest age first, then the occasion cards without it; chips come from the subject cards. Measured on 2,767 saved queries: 35 winners (more results), 1 to review ("hello kitty theme 1st bday free": the other Hello Kitty cards now follow its single first birthday card), nothing lost.

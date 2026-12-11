@@ -71,3 +71,6 @@ Read "dark" as black only when no color word follows it (one other word between 
 
 ## Age birthdays share a theme with other birthday kinds
 For an asked birthday that is one age (MILESTONE_BIRTHDAYS: First Birthday, Sweet 16) with an asked theme or element, let in cards of the parent's other kinds (Kids Birthday, plain Birthday; never separate kinds) that have the subject. The subject_first rung (before tier) puts every card with the subject first; those other kinds rank as tier 1, so the nearest printed age leads. Tag chips then come from the cards with the subject.
+
+## Thin searches without an occasion are topped up
+Without an occasion the asked details (or a keyword search's words) filter. With fewer than RANKING.thinResults strict matches, fill the page to about that many after them: the asked theme or element at any printed age, then the theme those cards usually share, then the designs nearest by embedding to the matching cards ("more like this", near_rank). Fill only when at least one real match passes minRelevance, so a search that finds nothing stays empty or shows the browse list. Exact counts and tag chips stay with the strict, then the subject, cards.

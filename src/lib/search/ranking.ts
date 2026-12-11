@@ -74,6 +74,11 @@ export const RANKING = {
   pageSize: 24,
   /** An occasion with fewer designs than this gets its page filled with its parent and close-in-meaning designs. */
   thinOccasionResults: 24,
+  /**
+   * Without an occasion the asked details filter. Fewer strict matches than this ("1st spiderman": 1 card) and the
+   * asked theme or element alone (any printed age), or a design close in meaning, tops the page up after them.
+   */
+  thinResults: 40,
   maxQuickTags: 8,
   /** Suggested tags: chips that narrow the current results (see suggest-tags.ts). */
   suggestions: {
