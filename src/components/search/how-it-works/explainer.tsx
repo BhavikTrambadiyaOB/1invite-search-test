@@ -1485,6 +1485,13 @@ export function Explainer() {
                 “5th wedding anniversary”: wedding anniversary templates before general anniversary templates.
               </p>
               <p className={c('eg muted')}>
+                First Birthday and Sweet 16 are birthdays of one age. With an asked theme or element, other birthday
+                kinds that have it come in too, and the theme leads: “1st birthday spiderman” shows the Spider-Man
+                Kids Birthday cards (3rd, 4th, 5th… nearest age first, the age is editable text), then first birthday
+                cards. “first birthday dinosaur” keeps its 8 first-birthday dinosaurs on top, then 2nd-birthday
+                dinosaurs, before first birthday cards without one. Quinceañera and Debut are not let in this way.
+              </p>
+              <p className={c('eg muted')}>
                 Quinceañera and Debut are their own events: a plain “birthday” shows birthday, kids and first birthday
                 cards first, then them (“maroon birthday” no longer opens with a debutante ball). “15th birthday” or
                 “quinceañera” keeps them first.

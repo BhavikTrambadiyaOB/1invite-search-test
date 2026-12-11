@@ -24,6 +24,7 @@ import {
   JOINT_WORDS,
   NICHE_DESIGNS,
   asksJointCard,
+  MILESTONE_BIRTHDAYS,
   OCCASION_AGES,
   QUERY_AUDIENCES,
   RESERVED_OCCASION_WORDS,
@@ -168,7 +169,7 @@ async function bestSimilarity(qvec: string): Promise<number | null> {
  * filtered search that finds nothing stays empty: that is a real answer.
  */
 /** The sorting ladder (see .ai/rules): results, and the near results tag suggestions fall back to. */
-const RANK_ORDER = `selection_hits desc, tier desc, separate_kind asc, kind_match desc, subject_hits desc, subject_tags desc, subject_lead desc,
+const RANK_ORDER = `selection_hits desc, subject_first desc, tier desc, separate_kind asc, kind_match desc, subject_hits desc, subject_tags desc, subject_lead desc,
   design_hits desc, color_strength desc, price_match desc, milestone_state desc, milestone_distance asc, age_tie asc,
   other_hits desc, niche asc, banded_score desc, score desc, created_at desc, template_id`
 
@@ -307,6 +308,8 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
   const fill = occasionWhere && meaning
     ? [ancestors.length ? `occasion = any(${p.add(ancestors)}::text[])` : null, meaning.isMatch].filter(Boolean).join(' or ')
     : null
+  // Index of the occasion condition, widened below for other birthday kinds with the asked subject.
+  const occasionWhereAt = occasionWhere ? where.length : -1
   if (occasionWhere) where.push(fill ? `(${occasionWhere} or ${fill})` : occasionWhere)
 
   // Details (age, theme, element, color, format) rank instead of filter when an occasion anchors the search:
@@ -630,6 +633,28 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
   const subjectLead = askedElements.length
     ? askedElements.map((a) => `coalesce(array_position(assets, ${p.add(a)}) <= ${RANKING.mainElementTags}, false)::int`).join(' + ')
     : '0'
+  // "1st birthday spiderman": no First Birthday card has Spider-Man, but Kids Birthday cards (3rd, 5th…) do, and
+  // the printed age is text the user can change. For a birthday that is an age (First Birthday, Sweet 16), cards
+  // of the parent's other kinds with an asked theme or element come in: after the occasion's own cards with it,
+  // before the occasion's cards without it, nearest age first. Separate kinds (Quinceañera, Debut) stay out.
+  const ageKindParents = occDef && strictOccasion && subjectChecks.length && (Object.values(MILESTONE_BIRTHDAYS) as string[]).includes(occDef.id)
+    ? ancestors.filter((a) => a !== occDef.id)
+    : []
+  const ownFamily = occDef ? occasionFamily(occDef.id) : []
+  const siblingKinds = [...new Set(ageKindParents.flatMap(occasionFamily))]
+    .filter((o) => !ownFamily.includes(o) && !ageKindParents.includes(o) && !(RANKING.separateKinds as readonly string[]).includes(o))
+  const anySubject = `(${subjectChecks.map((c) => `coalesce(${c}, false)`).join(' or ')})`
+  const siblingSubject = siblingKinds.length ? `(${inOccasions(p.add(siblingKinds))} and ${anySubject})` : null
+  if (siblingSubject && occasionWhere) {
+    where[occasionWhereAt] = `(${where[occasionWhereAt]} or ${siblingSubject})`
+    occasionWhere = `(${occasionWhere} or ${siblingSubject})`
+  }
+  // With other kinds let in, the asked subject ranks before the occasion: every Spider-Man card, then the rest.
+  const subjectFirst = siblingSubject ? `${anySubject}::int` : '0'
+  // Other kinds with the subject rank like the parent occasion (a plain birthday), so the nearest age leads.
+  const tierRank = siblingSubject
+    ? `(case when ${inOccasions(p.add(ownFamily))} then ${tier} when ${siblingSubject} then greatest(${tier}, 1) else ${tier} end)`
+    : tier
   const designHits = hits(designChecks.filter((c) => !subjectChecks.includes(c)))
   const otherHits = hits(otherChecks)
   const requestedHits = requestedChecks.length
@@ -704,7 +729,8 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
       select template_id, name, preview_url, is_free, is_portrait, created_at, occasion, milestone,
              gender, themes, assets, styles, colors, doc_type, format, moods, extra_occasions, languages, has_photo,
              ${relevance} as relevance, ${freshness} as freshness, quality_score as quality,
-             ${milestoneBonus} + ${alsoBonus} + ${greetingBonus} as milestone_bonus, ${textRank} as text_rank, ${tier} as tier,
+             ${milestoneBonus} + ${alsoBonus} + ${greetingBonus} as milestone_bonus, ${textRank} as text_rank, ${tierRank} as tier, ${subjectFirst} as subject_first,
+             ${siblingSubject ? `coalesce(${siblingSubject}, false)` : 'false'} as sibling_subject,
              ${detailHits} as detail_hits,
              ${separateKind} as separate_kind, ${kindMatch} as kind_match, ${subjectHits} as subject_hits, ${subjectTagHits} as subject_tags, ${subjectLead} as subject_lead,
              ${designHits} as design_hits, ${colorStrength} as color_strength, ${priceMatch} as price_match, ${otherHits} as other_hits, ${niche} as niche,
@@ -725,7 +751,7 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     final as (
       select *, least(${weights.relevance} * relevance + milestone_bonus,
                       max(${weights.relevance} * relevance + milestone_bonus)
-                        over (partition by selection_hits, tier, separate_kind, kind_match, subject_hits, subject_tags, subject_lead, design_hits, color_strength, price_match, milestone_state, other_hits) - ${RANKING.relevanceBand})
+                        over (partition by selection_hits, subject_first, tier, separate_kind, kind_match, subject_hits, subject_tags, subject_lead, design_hits, color_strength, price_match, milestone_state, other_hits) - ${RANKING.relevanceBand})
                 + ${weights.freshness} * freshness + ${weights.quality} * quality as banded_score
         from scored where ${passes()}
     ),
@@ -736,7 +762,9 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     -- Quinceañera and Debut cards never decide the tags of a plain "birthday" (they rank after the others too).
     -- A picked occasion filter replaces the query's occasion here: "opening" (Grand Opening) + Housewarming counts
     -- the housewarming cards, which the filter already keeps.
-    base as (select * from final where ${occDef && !filters.occasions?.length ? 'same_occasion' : 'true'} and separate_kind = 0),
+    -- "1st birthday spiderman": the Spider-Man cards of other birthday kinds decide the tags (see subject_first).
+    base as (select * from final where ${occDef && !filters.occasions?.length ? (siblingSubject ? '(same_occasion or sibling_subject)' : 'same_occasion') : 'true'} and separate_kind = 0
+      ${siblingSubject ? `and (subject_first = 1 or (select count(*) from final where subject_first = 1) < ${RANKING.suggestions.minResults})` : ''}),
     best as (select max(tier) mt, max(detail_hits) mh from base),
     top_rows as (select f.* from base f, best b where f.tier = b.mt and f.detail_hits = b.mh),
     -- The cards that match everything asked, when there are enough. Otherwise (three 65th cards, or no card has

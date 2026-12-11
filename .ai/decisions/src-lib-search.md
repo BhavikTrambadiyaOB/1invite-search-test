@@ -7,6 +7,11 @@ paths:
 
 # Src Lib Search decisions
 
+## 2026-12-11 · First Birthday and Sweet 16 searches include other birthday kinds with the asked theme
+- **Why:** User report: "1st birthday spiderman" showed no Spider-Man card (Boss Baby, Monster Inc… first) while "birthday spiderman" showed many. Every Spider-Man card is a Kids Birthday (3rd-11th), and First Birthday only let in its own and its parent (Birthday) cards.
+- **What:** With an asked theme or element, First Birthday / Sweet 16 searches also take Kids Birthday and plain Birthday cards that have it (not Quinceañera / Debut). Cards with the subject rank first (new subject_first rung), nearest age first, then the occasion cards without it; chips come from the subject cards. Measured on 2,767 saved queries: 35 winners (more results), 1 to review ("hello kitty theme 1st bday free": the other Hello Kitty cards now follow its single first birthday card), nothing lost.
+- **Files:** `src/lib/search/search-templates.ts`, `src/components/search/how-it-works/explainer.tsx`
+
 ## 2026-12-09 · Other card types after invitations when the query says invitation
 - **Why:** Tester feedback: "minimalist birthday invitation" showed birthday greetings among the first results (#15, #17).
 - **What:** When the query says invitation (and asks no other card type), Greeting and every other non-Invitation card ranks after equally good invitations (niche rung). Before, only Save the Date and Announcement did. Measured: 30 queries reordered, none lost results.
