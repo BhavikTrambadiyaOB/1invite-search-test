@@ -40,11 +40,18 @@ async function SearchHeader({ searchParams }: { searchParams: Params }) {
   return <SearchBox key={state.query} initialQuery={state.query} debug={state.debug} />
 }
 
+/** The search and how long it took. Runs at request time (after searchParams are read), never in a prerender. */
+async function timedSearch(input: Parameters<typeof searchTemplates>[0]) {
+  const started = performance.now()
+  const response = await searchTemplates(input)
+  return { response, seconds: (performance.now() - started) / 1000 }
+}
+
 async function SearchResults({ searchParams }: { searchParams: Params }) {
   const parsed = parseSearchParams(await searchParams)
   // An old link with ?price=free does not filter or count as a filter while price filtering is off.
   const state = { ...parsed, filters: withPriceFilterSetting(parsed.filters) }
-  const response = await searchTemplates({ query: state.query, filters: state.filters, page: state.page, ignore: state.ignore })
+  const { response, seconds } = await timedSearch({ query: state.query, filters: state.filters, page: state.page, ignore: state.ignore })
   const filterCount = activeFilterCount(state.filters)
   // Nothing in the query was understood and it found nothing, so the results are the browse list.
   const fallback = response.fallback === 'not_understood'
@@ -67,6 +74,8 @@ async function SearchResults({ searchParams }: { searchParams: Params }) {
           </div>
           <MobileFilters activeCount={filterCount}>{sidebar}</MobileFilters>
         </div>
+
+        {response.total > 0 && <SearchTiming total={response.total} seconds={seconds} />}
 
         {fallback && <NotUnderstoodNotice query={state.query} />}
 
@@ -117,6 +126,15 @@ async function SearchResults({ searchParams }: { searchParams: Params }) {
         {state.debug && <DebugPanel intent={response.intent} />}
       </section>
     </div>
+  )
+}
+
+/** How long the search took on the server (reading the query, ranking, counts), like "2,987 results (0.42 seconds)". */
+function SearchTiming({ total, seconds }: { total: number; seconds: number }) {
+  return (
+    <p className="text-muted-foreground -mt-2 text-sm tabular-nums">
+      {total.toLocaleString()} {total === 1 ? 'result' : 'results'} ({seconds.toFixed(2)} seconds)
+    </p>
   )
 }
 
