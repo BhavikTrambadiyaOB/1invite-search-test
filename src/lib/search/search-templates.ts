@@ -371,7 +371,9 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     subjectTags.push({ column: 'assets', id: asset })
   }
   for (const condition of themeOrAsset) detail(condition, true)
-  if (weakOccasion) where.push(`(${themeOrAsset.join(' or ')})`)
+  // A weak occasion (a guess) never decides: the named theme or element must match, and a thin result is filled
+  // like a search without an occasion ("water balloon surprise party": 1 water balloon card, then the closest).
+  if (weakOccasion) looseChecks.push(`(${themeOrAsset.join(' or ')})`)
   // Gender: drop templates made for the other gender; keep gender-neutral ones (they can be edited).
   if (intent.gender === 'girl' || intent.gender === 'boy') {
     where.push(`coalesce(gender, 'neutral') <> ${p.add(intent.gender === 'girl' ? 'boy' : 'girl')}`)
@@ -820,7 +822,12 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     -- A picked occasion filter replaces the query's occasion here: "opening" (Grand Opening) + Housewarming counts
     -- the housewarming cards, which the filter already keeps.
     -- "1st birthday spiderman": the Spider-Man cards of other birthday kinds decide the tags (see subject_first).
-    base as (select * from final where ${occDef && !filters.occasions?.length ? (siblingSubject ? '(same_occasion or sibling_subject)' : 'same_occasion') : 'true'} and separate_kind = 0
+    -- A guessed occasion ("barney surprise party") never decides the tags: the cards shown do.
+    -- An occasion with too few cards of its own (Half Birthday: 5) takes its tags from the page, which its parent
+    -- and close designs fill.
+    base as (select * from final where ${occDef && !weakOccasion && !filters.occasions?.length
+      ? `(${siblingSubject ? '(same_occasion or sibling_subject)' : 'same_occasion'} or (select count(*) from final where same_occasion and separate_kind = 0) < ${RANKING.suggestions.minResults})`
+      : 'true'} and separate_kind = 0
       ${siblingSubject ? `and (subject_first = 1 or (select count(*) from final where subject_first = 1) < ${RANKING.suggestions.minResults})` : ''}
       ${fillThin ? `and (strict_match or (select count(*) from final where strict_match) < ${RANKING.suggestions.minResults})` : ''}
       ${topUp && anyAsked ? `and (strict_match or relaxed_subject = 2 or (select count(*) from final where strict_match or relaxed_subject = 2) < ${RANKING.suggestions.minResults})` : ''}),
@@ -1031,7 +1038,12 @@ async function runSearch({ query: rawQuery, filters: rawFilters = {}, page = 1, 
     milestones: focusOf('milestones', (m) => ({ id: m.id, label: ordinal(Number(m.id)), count: m.count })),
     photo: focusOf('photo', (f) => ({ id: 'with', label: 'With photo', count: f.count })),
   }
-  const suggested = await suggestTags({ facets: focusFacets, total: row.focus_total, results: { facets, total: row.total }, intent, filters, appliedOccasion: strictOccasion?.id ?? null, vocab, browsing: !normalizeQuery(typedQuery) && activeTags(filters, vocab).length === 0 })
+  const browsing = !normalizeQuery(typedQuery) && activeTags(filters, vocab).length === 0
+  const suggestArgs = { results: { facets, total: row.total }, intent, filters, appliedOccasion: strictOccasion?.id ?? null, vocab, browsing }
+  let suggested = await suggestTags({ ...suggestArgs, facets: focusFacets, total: row.focus_total })
+  // No chips from the closest cards: take them from the whole result list, like the related cards that fill a thin
+  // page, so a search with results never shows an empty chip row.
+  if (!suggested.length && row.total > 0) suggested = await suggestTags({ ...suggestArgs, facets, total: row.total })
   // A query that names no event ("pizza", "dinner invitation") first asks what kind of event: Birthday,
   // Parties, Business & Community. A group whose results are nearly all one occasion shows that occasion.
   // Tapping a group ("Parties") then offers its events (Kitty Party, Sleepover, Food Party) as quick tags.

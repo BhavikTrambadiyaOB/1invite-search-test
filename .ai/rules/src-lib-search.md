@@ -74,3 +74,6 @@ For an asked birthday that is one age (MILESTONE_BIRTHDAYS: First Birthday, Swee
 
 ## Thin searches without an occasion are topped up
 Without an occasion the asked details (or a keyword search's words) filter. With fewer than RANKING.thinResults strict matches, fill the page to about that many after them: the asked theme or element at any printed age, then the theme those cards usually share, then the designs nearest by embedding to the matching cards ("more like this", near_rank). Fill only when at least one real match passes minRelevance, so a search that finds nothing stays empty or shows the browse list. Exact counts and tag chips stay with the strict, then the subject, cards.
+
+## Empty chip row falls back to the result list
+When the focus cards give no tag chips and the search has results, compute chips from the whole result list. A search with results never shows an empty chip row.

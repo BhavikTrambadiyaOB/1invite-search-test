@@ -7,6 +7,26 @@ paths:
 
 # Src Lib Search decisions
 
+## 2026-12-14 · Empty chip row falls back to the result list
+- **Why:** User request: like related cards fill a thin page, tags should never be missing; when the closest cards give no chips, take them from the result list.
+- **What:** If suggestTags finds no chips from the focus cards and the search has results, chips are computed again from the facets of the whole result list. Measurement on saved queries pending.
+- **Files:** `src/lib/search/search-templates.ts`
+
+## 2026-12-14 · Thin occasions take chips from the page
+- **Why:** User report: "1st engagement anniversary" and "Movie Night half birthday" showed no tag chips. Engagement Anniversary has 4 cards and Half Birthday 5; chips came only from the occasion own cards, under the 8 (suggestions.minResults) chips need.
+- **What:** When the asked occasion has fewer than suggestions.minResults cards in the results, tag chips come from the first results of the page (its parent and close designs fill it). "1st engagement anniversary": Wedding Anniversary, Company Anniversary, Floral & Botanical…; "Movie Night half birthday": Girl, Boy, ages, Stars & Celestial, Music… Results unchanged.
+- **Files:** `src/lib/search/search-templates.ts`
+
+## 2026-12-14 · Guessed-occasion searches take chips from the cards shown
+- **Why:** User report: "Barney Surprise Party" showed no tag chips. Chips came only from cards of the query occasion (Surprise Party), a guess here, and none of the 40 cards shown is one.
+- **What:** With a weak (guessed) occasion, tag chips come from the results like a search without an occasion. "Barney Surprise Party": Boy, Girl, 2nd, 5th, 4th, Party Hat, Gift Box, Cake, Balloon, Rainbow; "Water Balloon Surprise Party": Pool & Beach Party, First Birthday, Boy, Girl, ages. Results unchanged.
+- **Files:** `src/lib/search/search-templates.ts`
+
+## 2026-12-14 · Guessed-occasion searches are filled too
+- **Why:** User report: "Water Balloon Surprise Party" showed 1 template. Surprise party is read as a guess (0.5) next to a named theme, so the theme must match, and only one card has Water Balloon; the thin fill only covered searches without an occasion.
+- **What:** With a weak (guessed) occasion, the named theme or element is the real match and a thin result is filled like a search without an occasion: usual theme, then nearest designs, to about 40. "Water Balloon Surprise Party": 1 → 40 (the water balloon card, then balloon party designs). Snapshot check running.
+- **Files:** `src/lib/search/search-templates.ts`
+
 ## 2026-12-11 · Keyword fill keeps the asked age with the words
 - **Why:** Snapshot check of the embedding fill: "70 th birth" and "1st bi" counted every card with the word as exact (345 → 2,661), because the age filter was replaced by the keyword match.
 - **What:** For a keyword search the real match is the details (age) and the words together; only cards failing that are fill. Re-measured on 2,767 saved queries: 121 winners (e.g. "xv invitation" 1 → 40, "bluey" 10 → 40, "curious george, party" 5 → 40), 0 to review, exact counts unchanged. Junk inputs with one weak match ("../../etc/passwd", "NaN") now also show about 40.

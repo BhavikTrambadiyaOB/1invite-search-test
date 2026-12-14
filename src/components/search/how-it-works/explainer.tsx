@@ -1106,7 +1106,8 @@ export function Explainer() {
                 age, then cards of the theme those usually share, then the designs nearest by embedding to the matching
                 cards (“more like this”). “1st spiderman” had 1 card; now 37 (Spider-Man 3rd, 4th, 5th…, then other
                 Superhero cards). “rio” had 1; now 40 (the Rio card, then jungle, parrot and safari designs). A search
-                with no real match is not filled: it stays empty or shows the browse list.
+                with no real match is not filled: it stays empty or shows the browse list. An occasion only guessed next to a
+                named theme counts as no occasion here: “water balloon surprise party” had 1 card; now 40.
               </p>
             </div>
           </div>
